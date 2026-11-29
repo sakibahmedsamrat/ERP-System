@@ -1,31 +1,37 @@
-import prisma from '@/lib/prisma';
+import prisma, { withDbTimeout } from '@/lib/prisma';
 import Link from 'next/link';
 import { formatDate, calculateServiceAge, getPayrollCycleDays } from '@/lib/formatDate';
 import PrintButton from './PrintButton';
+import { notFound } from 'next/navigation';
 
+export const dynamic = 'force-dynamic';
 
 export default async function SettlementPrintPage({ params }: { params: { id: string } }) {
-  const settlement = await prisma.settlement.findUnique({
-    where: { id: params.id },
-    include: { 
-      worker: {
-        select: {
-          id: true,
-          name: true,
-          workerId: true,
-          grade: true,
-          designation: true,
-          joinDate: true,
-          company: { select: { name: true } },
-          department: { select: { name: true } },
-          section: { select: { name: true } },
-          subSection: { select: { name: true } }
-        }
-      } 
-    }
-  });
+  const settlement = await withDbTimeout(
+    prisma.settlement.findUnique({
+      where: { id: params.id },
+      include: {
+        worker: {
+          select: {
+            id: true,
+            name: true,
+            workerId: true,
+            grade: true,
+            designation: true,
+            joinDate: true,
+            company: { select: { name: true } },
+            department: { select: { name: true } },
+            section: { select: { name: true } },
+            subSection: { select: { name: true } },
+          },
+        },
+      },
+    }),
+    6000,
+    null
+  );
 
-  if (!settlement) return <div>Settlement not found</div>;
+  if (!settlement) return notFound();
   const w = settlement.worker;
   const payrollCycle = settlement.lastWorkingDay ? getPayrollCycleDays(settlement.lastWorkingDay) : null;
 
@@ -62,7 +68,7 @@ export default async function SettlementPrintPage({ params }: { params: { id: st
             <img src="/logo.png" alt="MEP Logo" className="h-16 print:h-12 object-contain" />
           </div>
           <div className="w-1/2 text-center">
-            <h1 className="text-2xl print:text-xl font-bold uppercase">{w.company?.name || 'MOHAMMADI ELECTRIC WIRES & MULTI PRODUCTS (MEP) LTD.'}</h1>
+            <h1 className="text-2xl print:text-xl font-bold uppercase">{w?.company?.name || 'MOHAMMADI ELECTRIC WIRES & MULTI PRODUCTS (MEP) LTD.'}</h1>
             <h2 className="text-lg print:text-base font-bold underline mt-2 inline-block">
               {settlement.settlementType === 'TERMINATION' ? 'Termination Benefits' : 'Resign Benefits'}
             </h2>
@@ -81,20 +87,20 @@ export default async function SettlementPrintPage({ params }: { params: { id: st
         {/* Worker Info Block */}
         <div className="grid grid-cols-2 gap-x-12 gap-y-3 mb-8 print:mb-4 text-[15px] print:text-[13px]">
           {/* Row 1 */}
-          <div className="flex"><strong className="w-44 print:w-36">Name :</strong> <span className="border-b border-dashed border-gray-400 flex-1">{w.name}</span></div>
-          <div className="flex"><strong className="w-44 print:w-36">Grade :</strong> <span className="border-b border-dashed border-gray-400 flex-1">{w.grade || ''}</span></div>
+          <div className="flex"><strong className="w-44 print:w-36">Name :</strong> <span className="border-b border-dashed border-gray-400 flex-1">{w?.name || ''}</span></div>
+          <div className="flex"><strong className="w-44 print:w-36">Grade :</strong> <span className="border-b border-dashed border-gray-400 flex-1">{w?.grade || ''}</span></div>
 
           {/* Row 2 */}
-          <div className="flex"><strong className="w-44 print:w-36">ID :</strong> <span className="border-b border-dashed border-gray-400 flex-1">{w.workerId}</span></div>
-          <div className="flex"><strong className="w-44 print:w-36">Department :</strong> <span className="border-b border-dashed border-gray-400 flex-1">{w.department?.name || ''}</span></div>
+          <div className="flex"><strong className="w-44 print:w-36">ID :</strong> <span className="border-b border-dashed border-gray-400 flex-1">{w?.workerId || ''}</span></div>
+          <div className="flex"><strong className="w-44 print:w-36">Department :</strong> <span className="border-b border-dashed border-gray-400 flex-1">{w?.department?.name || ''}</span></div>
           
           {/* Row 3 */}
-          <div className="flex"><strong className="w-44 print:w-36">Designation :</strong> <span className="border-b border-dashed border-gray-400 flex-1">{w.designation || ''}</span></div>
-          <div className="flex"><strong className="w-44 print:w-36">Section :</strong> <span className="border-b border-dashed border-gray-400 flex-1">{w.section?.name || ''}</span></div>
+          <div className="flex"><strong className="w-44 print:w-36">Designation :</strong> <span className="border-b border-dashed border-gray-400 flex-1">{w?.designation || ''}</span></div>
+          <div className="flex"><strong className="w-44 print:w-36">Section :</strong> <span className="border-b border-dashed border-gray-400 flex-1">{w?.section?.name || ''}</span></div>
           
           {/* Row 4 */}
-          <div className="flex"><strong className="w-44 print:w-36">Join Date :</strong> <span className="border-b border-dashed border-gray-400 flex-1">{formatDate(w.joinDate)}</span></div>
-          <div className="flex"><strong className="w-44 print:w-36">Sub-Section :</strong> <span className="border-b border-dashed border-gray-400 flex-1">{w.subSection?.name || ''}</span></div>
+          <div className="flex"><strong className="w-44 print:w-36">Join Date :</strong> <span className="border-b border-dashed border-gray-400 flex-1">{w?.joinDate ? formatDate(w.joinDate) : ''}</span></div>
+          <div className="flex"><strong className="w-44 print:w-36">Sub-Section :</strong> <span className="border-b border-dashed border-gray-400 flex-1">{w?.subSection?.name || ''}</span></div>
           
           {/* Row 5 */}
           <div className="flex">

@@ -9,6 +9,18 @@ import { getSession } from '@/lib/auth';
 import { writeFile } from 'fs/promises';
 import { join } from 'path';
 import { parseFlexibleDate } from '@/lib/formatDate';
+import { hasModuleAccess } from '@/lib/permissions';
+
+async function requireWorkersAccess() {
+  const session = await getSession();
+  if (!session?.user) {
+    return { ok: false as const, error: 'Unauthorized: Please log in first.' };
+  }
+  if (!hasModuleAccess(session.user, 'WORKERS')) {
+    return { ok: false as const, error: 'Forbidden: Missing WORKERS permission.' };
+  }
+  return { ok: true as const, user: session.user };
+}
 
 function safeRevalidatePath(path: string) {
   try {
@@ -45,6 +57,9 @@ async function uploadFile(file: any): Promise<string | null> {
 }
 
 export async function createWorker(formData: FormData): Promise<void> {
+  const auth = await requireWorkersAccess();
+  if (!auth.ok) return;
+
   const workerId = formData.get('workerId') as string;
   const name = formData.get('name') as string;
   const phone = formData.get('phone') as string;
@@ -98,7 +113,9 @@ export async function createWorker(formData: FormData): Promise<void> {
   }
 
   await logAction('WORKERS', 'CREATE', 'Created worker: ' + workerId);
-  revalidatePath('/workers');
+  safeRevalidatePath('/workers');
+  safeRevalidatePath('/confirmations');
+  safeRevalidatePath('/');
   redirect('/workers');
 }
 
@@ -201,11 +218,15 @@ export async function permanentDeleteWorker(id: string) {
       where: { workers: { some: { id } } },
       select: { id: true }
     });
-    for (const t of trainingsWithWorker) {
-      await prisma.training.update({
-        where: { id: t.id },
-        data: { workers: { disconnect: { id } } }
-      });
+    if (trainingsWithWorker.length > 0) {
+      await Promise.all(
+        trainingsWithWorker.map((t) =>
+          prisma.training.update({
+            where: { id: t.id },
+            data: { workers: { disconnect: { id } } }
+          })
+        )
+      );
     }
 
     await logAction('WORKERS', 'PERMANENT_DELETE', `Permanently deleted employee: ${w.workerId} (${w.name})`);
@@ -223,6 +244,9 @@ export async function permanentDeleteWorker(id: string) {
 }
 
 export async function updateWorker(id: string, formData: FormData): Promise<void> {
+  const auth = await requireWorkersAccess();
+  if (!auth.ok) return;
+
   const existing = await prisma.worker.findUnique({
     where: { id },
     select: { id: true, isDeleted: true }
@@ -296,7 +320,9 @@ export async function updateWorker(id: string, formData: FormData): Promise<void
   }
 
   await logAction('WORKERS', 'UPDATE', 'Updated worker: ' + workerId);
-  revalidatePath('/workers');
+  safeRevalidatePath('/workers');
+  safeRevalidatePath('/confirmations');
+  safeRevalidatePath(`/workers/${id}`);
   redirect('/workers');
 }
 
@@ -526,6 +552,9 @@ export async function bulkDeleteWorkers(workerDbIds: string[]) {
 
 
 export async function uploadWorkerDocument(formData: FormData) {
+  const auth = await requireWorkersAccess();
+  if (!auth.ok) return { success: false, error: auth.error };
+
   const workerId = formData.get('workerId') as string;
   const title = formData.get('title') as string;
   const category = (formData.get('category') as string) || 'OTHER';
@@ -576,6 +605,9 @@ export async function uploadWorkerDocument(formData: FormData) {
 }
 
 export async function deleteWorkerDocument(id: string, workerId: string) {
+  const auth = await requireWorkersAccess();
+  if (!auth.ok) return { success: false, error: auth.error };
+
   try {
     await prisma.workerDocument.delete({
       where: { id }
@@ -589,6 +621,9 @@ export async function deleteWorkerDocument(id: string, workerId: string) {
 }
 
 export async function addCareerHistory(formData: FormData) {
+  const auth = await requireWorkersAccess();
+  if (!auth.ok) return { success: false, error: auth.error };
+
   const workerId = formData.get('workerId') as string;
   const changeType = (formData.get('changeType') as string) || 'PROMOTION';
   const effectiveDateStr = formData.get('effectiveDate') as string;
@@ -606,7 +641,10 @@ export async function addCareerHistory(formData: FormData) {
     return { success: false, error: 'Employee ID and Effective Date are required.' };
   }
 
-  const effectiveDate = new Date(effectiveDateStr);
+  const effectiveDate = parseFlexibleDate(effectiveDateStr);
+  if (!effectiveDate) {
+    return { success: false, error: 'Invalid Effective Date format.' };
+  }
 
   try {
     await prisma.careerHistory.create({
@@ -648,6 +686,9 @@ export async function addCareerHistory(formData: FormData) {
 }
 
 export async function deleteCareerHistory(id: string, workerId: string) {
+  const auth = await requireWorkersAccess();
+  if (!auth.ok) return { success: false, error: auth.error };
+
   try {
     await prisma.careerHistory.delete({
       where: { id }
@@ -661,6 +702,9 @@ export async function deleteCareerHistory(id: string, workerId: string) {
 }
 
 export async function updateNomineeAndEmergency(formData: FormData) {
+  const auth = await requireWorkersAccess();
+  if (!auth.ok) return { success: false, error: auth.error };
+
   const workerId = formData.get('workerId') as string;
   const emergencyContactName = (formData.get('emergencyContactName') as string) || null;
   const emergencyContactPhone = (formData.get('emergencyContactPhone') as string) || null;
@@ -697,6 +741,9 @@ export async function updateNomineeAndEmergency(formData: FormData) {
 }
 
 export async function addDisciplinaryRecord(formData: FormData) {
+  const auth = await requireWorkersAccess();
+  if (!auth.ok) return { success: false, error: auth.error };
+
   const workerId = formData.get('workerId') as string;
   const incidentDateStr = formData.get('incidentDate') as string;
   const actionType = (formData.get('actionType') as string) || 'WRITTEN_WARNING';
@@ -709,7 +756,10 @@ export async function addDisciplinaryRecord(formData: FormData) {
     return { success: false, error: 'Employee, Incident Date, Subject, and Description are required.' };
   }
 
-  const incidentDate = new Date(incidentDateStr);
+  const incidentDate = parseFlexibleDate(incidentDateStr);
+  if (!incidentDate) {
+    return { success: false, error: 'Invalid Incident Date format.' };
+  }
 
   try {
     await prisma.disciplinaryRecord.create({
@@ -738,6 +788,9 @@ export async function updateDisciplinaryStatus(
   status: string,
   actionTaken?: string
 ) {
+  const auth = await requireWorkersAccess();
+  if (!auth.ok) return { success: false, error: auth.error };
+
   try {
     await prisma.disciplinaryRecord.update({
       where: { id },
@@ -756,6 +809,9 @@ export async function updateDisciplinaryStatus(
 }
 
 export async function deleteDisciplinaryRecord(id: string, workerId: string) {
+  const auth = await requireWorkersAccess();
+  if (!auth.ok) return { success: false, error: auth.error };
+
   try {
     await prisma.disciplinaryRecord.delete({
       where: { id }

@@ -1,99 +1,149 @@
-import prisma from '@/lib/prisma';
+import prisma, { withDbTimeout } from '@/lib/prisma';
 import TrainingClient from './TrainingClient';
+import { getSession } from '@/lib/auth';
+import { redirect } from 'next/navigation';
+import { hasModuleAccess } from '@/lib/permissions';
+import { safeToIso, safeToIsoRequired } from '@/lib/formatDate';
+import DisruptionBanner from '@/components/DisruptionBanner';
 
 export const dynamic = 'force-dynamic';
 
 export default async function TrainingPage() {
-  const [trainingsRaw, totalWorkers, skillsRaw, complianceCertsRaw, workersRaw] = await Promise.all([
-    prisma.training.findMany({
-      orderBy: { date: 'asc' },
-      include: {
-        _count: {
-          select: { workers: true }
-        }
-      }
-    }),
-    prisma.worker.count({ where: { isDeleted: false, isActive: true } }),
-    prisma.workerSkill.findMany({
-      orderBy: { updatedAt: 'desc' },
-      include: {
-        worker: {
+  const session = await getSession();
+  if (!session?.user) {
+    redirect('/login');
+  }
+  if (!hasModuleAccess(session.user, 'TRAINING')) {
+    redirect('/');
+  }
+
+  let trainingsRaw: any[] = [];
+  let totalWorkers = 0;
+  let skillsRaw: any[] = [];
+  let complianceCertsRaw: any[] = [];
+  let workersRaw: any[] = [];
+  let queryError: string | null = null;
+
+  try {
+    const [trRes, countRes, skRes, ccRes, wRes] = await Promise.allSettled([
+      withDbTimeout(
+        prisma.training.findMany({
+          orderBy: { date: 'asc' },
+          include: {
+            _count: { select: { workers: true } },
+          },
+        }),
+        6000
+      ),
+      withDbTimeout(prisma.worker.count({ where: { isDeleted: false, isActive: true } }), 5000),
+      withDbTimeout(
+        prisma.workerSkill.findMany({
+          orderBy: { updatedAt: 'desc' },
+          include: {
+            worker: {
+              select: {
+                id: true,
+                workerId: true,
+                name: true,
+                department: { select: { name: true } },
+                company: { select: { name: true } },
+              },
+            },
+          },
+        }),
+        6000
+      ),
+      withDbTimeout(
+        prisma.complianceCertification.findMany({
+          orderBy: { expiryDate: 'asc' },
+          include: {
+            worker: {
+              select: {
+                id: true,
+                workerId: true,
+                name: true,
+                department: { select: { name: true } },
+              },
+            },
+          },
+        }),
+        6000
+      ),
+      withDbTimeout(
+        prisma.worker.findMany({
+          where: { isDeleted: false, isActive: true },
           select: {
             id: true,
             workerId: true,
             name: true,
             department: { select: { name: true } },
-            company: { select: { name: true } }
-          }
-        }
-      }
-    }),
-    prisma.complianceCertification.findMany({
-      orderBy: { expiryDate: 'asc' },
-      include: {
-        worker: {
-          select: {
-            id: true,
-            workerId: true,
-            name: true,
-            department: { select: { name: true } }
-          }
-        }
-      }
-    }),
-    prisma.worker.findMany({
-      where: { isDeleted: false, isActive: true },
-      select: {
-        id: true,
-        workerId: true,
-        name: true,
-        department: { select: { name: true } },
-        company: { select: { name: true } }
-      },
-      orderBy: { name: 'asc' }
-    })
-  ]);
+            company: { select: { name: true } },
+          },
+          orderBy: { name: 'asc' },
+        }),
+        8000
+      ),
+    ]);
 
-  const trainings = trainingsRaw.map(t => ({
+    if (trRes.status === 'fulfilled') trainingsRaw = trRes.value || [];
+    else queryError = 'Failed to load training schedules.';
+
+    if (countRes.status === 'fulfilled') totalWorkers = countRes.value || 0;
+    if (skRes.status === 'fulfilled') skillsRaw = skRes.value || [];
+    if (ccRes.status === 'fulfilled') complianceCertsRaw = ccRes.value || [];
+    if (wRes.status === 'fulfilled') workersRaw = wRes.value || [];
+  } catch (err: any) {
+    console.error('[TrainingPage] Error:', err);
+    queryError = err?.message || 'Database connection error';
+  }
+
+  const trainings = trainingsRaw.map((t) => ({
     id: t.id,
     title: t.title,
     description: t.description,
-    date: t.date.toISOString(),
+    date: safeToIsoRequired(t.date),
     location: t.location,
     status: t.status,
-    _count: t._count
+    _count: t._count,
   }));
 
-  const skills = skillsRaw.map(s => ({
+  const skills = skillsRaw.map((s) => ({
     id: s.id,
     skillCategory: s.skillCategory,
     skillName: s.skillName,
     proficiency: s.proficiency,
-    certifiedDate: s.certifiedDate ? s.certifiedDate.toISOString() : null,
-    expiryDate: s.expiryDate ? s.expiryDate.toISOString() : null,
+    certifiedDate: safeToIso(s.certifiedDate),
+    expiryDate: safeToIso(s.expiryDate),
     certifyingBody: s.certifyingBody,
     status: s.status,
-    worker: s.worker
+    worker: s.worker,
   }));
 
-  const complianceCerts = complianceCertsRaw.map(c => ({
+  const complianceCerts = complianceCertsRaw.map((c) => ({
     id: c.id,
     type: c.type,
-    issueDate: c.issueDate.toISOString(),
-    expiryDate: c.expiryDate.toISOString(),
+    issueDate: safeToIsoRequired(c.issueDate),
+    expiryDate: safeToIsoRequired(c.expiryDate),
     certificateNumber: c.certificateNumber,
     issuingAuthority: c.issuingAuthority,
     status: c.status,
-    worker: c.worker
+    worker: c.worker,
   }));
 
   return (
-    <TrainingClient
-      trainings={trainings}
-      totalWorkers={totalWorkers}
-      skills={skills}
-      complianceCerts={complianceCerts}
-      workers={workersRaw}
-    />
+    <>
+      {queryError && (
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+          <DisruptionBanner message={queryError} />
+        </div>
+      )}
+      <TrainingClient
+        trainings={trainings}
+        totalWorkers={totalWorkers}
+        skills={skills}
+        complianceCerts={complianceCerts}
+        workers={workersRaw}
+      />
+    </>
   );
 }

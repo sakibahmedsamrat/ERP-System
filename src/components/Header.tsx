@@ -2,9 +2,10 @@
 
 import { useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
-import { Search, UserCircle, LogOut, Menu } from 'lucide-react';
+import { UserCircle, LogOut, Menu } from 'lucide-react';
 import { logoutAction } from '@/app/logout/actions';
 import NotificationBell from './NotificationBell';
+import GlobalQuickSearch from './GlobalQuickSearch';
 
 function formatRoleBadge(role?: string): string {
   if (!role) return 'Guest';
@@ -154,14 +155,7 @@ export default function Header({
         </div>
         
         <div className="flex items-center gap-2 sm:gap-6 shrink-0">
-          <div className="relative hidden md:block">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-            <input 
-              type="text" 
-              placeholder="Quick search..." 
-              className="pl-9 pr-4 py-2 bg-white/60 hover:bg-white/90 border border-slate-200/70 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 rounded-full text-sm outline-none transition-all w-64 shadow-xs"
-            />
-          </div>
+          <GlobalQuickSearch user={user} />
           
           <NotificationBell />
           

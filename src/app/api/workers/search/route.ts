@@ -12,7 +12,35 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const q = searchParams.get('q');
     const id = searchParams.get('id');
+    const ids = searchParams.get('ids');
     const withPhoto = searchParams.get('withPhoto') === 'true';
+
+    // Batch fetch photoUrls lazily only for requested worker IDs (used by A4 Batch ID print)
+    if (ids) {
+      const idList = ids
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(0, 100);
+      if (idList.length === 0) {
+        return NextResponse.json({ photos: {} });
+      }
+      const rows = await withDbTimeout(
+        prisma.worker.findMany({
+          where: { id: { in: idList }, isDeleted: false },
+          select: { id: true, photoUrl: true },
+        }),
+        6000,
+        []
+      );
+      const photos: Record<string, string | null> = {};
+      for (const r of rows) {
+        photos[r.id] = r.photoUrl || null;
+      }
+      const res = NextResponse.json({ photos });
+      res.headers.set('Cache-Control', 'private, max-age=60, stale-while-revalidate=120');
+      return res;
+    }
 
     if (id) {
       const worker = await withDbTimeout(

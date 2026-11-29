@@ -1,34 +1,49 @@
-import prisma from '@/lib/prisma';
+import prisma, { withDbTimeout } from '@/lib/prisma';
 import Link from 'next/link';
 import { formatDateTime } from '@/lib/formatDate';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
+import { getSession } from '@/lib/auth';
+import { hasModuleAccess } from '@/lib/permissions';
 import { Users, Calendar, MapPin, CheckCircle, Clock, User, ArrowLeft, Pencil, Sparkles, GraduationCap } from 'lucide-react';
 
+export const dynamic = 'force-dynamic';
+
 export default async function TrainingDetailsPage({ params }: { params: { id: string } }) {
-  const [training, totalWorkers] = await Promise.all([
-    prisma.training.findUnique({
-      where: { id: params.id },
-      select: {
-        id: true,
-        title: true,
-        description: true,
-        date: true,
-        location: true,
-        status: true,
-        trainer: { select: { id: true, name: true } },
-        workers: {
-          select: {
-            id: true,
-            workerId: true,
-            name: true,
-            designation: true,
-            department: { select: { name: true } }
+  const session = await getSession();
+  if (!session?.user) redirect('/login');
+  if (!hasModuleAccess(session.user, 'TRAINING')) redirect('/');
+
+  const [trainingRes, countRes] = await Promise.allSettled([
+    withDbTimeout(
+      prisma.training.findUnique({
+        where: { id: params.id },
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          date: true,
+          location: true,
+          status: true,
+          trainer: { select: { id: true, name: true } },
+          workers: {
+            select: {
+              id: true,
+              workerId: true,
+              name: true,
+              designation: true,
+              department: { select: { name: true } }
+            }
           }
         }
-      }
-    }),
-    prisma.worker.count({ where: { isDeleted: false } })
+      }),
+      6000,
+      null
+    ),
+    withDbTimeout(prisma.worker.count({ where: { isDeleted: false } }), 5000, 0)
   ]);
+
+  const training = trainingRes.status === 'fulfilled' ? trainingRes.value : null;
+  const totalWorkers = countRes.status === 'fulfilled' ? (countRes.value || 0) : 0;
 
   if (!training) notFound();
   const participantCount = training.workers.length;

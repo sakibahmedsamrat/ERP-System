@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import QRCode from 'qrcode';
 import { Search, User, X, CheckCircle2, RefreshCw, QrCode, ExternalLink, ShieldCheck, Copy, Check } from 'lucide-react';
 import { formatDate } from '@/lib/formatDate';
 
@@ -68,16 +67,21 @@ export default function EmployeeIdCardSection({
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const verifyUrl = `${origin}/verify/badge/${selectedWorker.workerId || selectedWorker.id}`;
 
-    // Generate dynamic QR code
-    QRCode.toDataURL(verifyUrl, {
-      margin: 1,
-      width: 140,
-      color: { dark: '#0f172a', light: '#ffffff' }
-    }).then(url => {
-      setQrCodeDataUrl(url);
-    }).catch(err => {
-      console.error('Error generating QR code:', err);
-    });
+    // Generate dynamic QR code dynamically to keep initial bundle small
+    import('qrcode')
+      .then((QRCode) =>
+        QRCode.default.toDataURL(verifyUrl, {
+          margin: 1,
+          width: 140,
+          color: { dark: '#0f172a', light: '#ffffff' }
+        })
+      )
+      .then((url) => {
+        setQrCodeDataUrl(url);
+      })
+      .catch((err) => {
+        console.error('Error generating QR code:', err);
+      });
 
     // Generate barcode if canvas available
     if (barcodeCanvasRef.current) {
@@ -189,7 +193,7 @@ export default function EmployeeIdCardSection({
 
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/workers/search?q=${encodeURIComponent(query)}&withPhoto=true`);
+        const res = await fetch(`/api/workers/search?q=${encodeURIComponent(query)}`);
         const data = await res.json();
         setResults(data.workers || []);
       } catch (err) {

@@ -1,28 +1,42 @@
-import prisma from '@/lib/prisma';
+import prisma, { withDbTimeout } from '@/lib/prisma';
 import Link from 'next/link';
 import { Plus, Shield, User, Pencil, Sparkles } from 'lucide-react';
 import { getSession } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import DeleteUserButton from './DeleteUserButton';
+import DisruptionBanner from '@/components/DisruptionBanner';
+
+export const dynamic = 'force-dynamic';
 
 export default async function UsersPage() {
   const session = await getSession();
-  
+
   if (session?.user?.role !== 'SUPER_ADMIN') {
     redirect('/');
   }
 
-  const users = await prisma.user.findMany({
-    orderBy: { createdAt: 'desc' },
-    select: {
-      id: true,
-      name: true,
-      userId: true,
-      role: true,
-      modules: true,
-      createdAt: true
-    }
-  });
+  let users: any[] = [];
+  let queryError: string | null = null;
+
+  try {
+    users = await withDbTimeout(
+      prisma.user.findMany({
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          name: true,
+          userId: true,
+          role: true,
+          modules: true,
+          createdAt: true,
+        },
+      }),
+      6000
+    );
+  } catch (err: any) {
+    console.error('[UsersPage] Error:', err);
+    queryError = err?.message || 'Failed to load user accounts.';
+  }
 
   return (
     <div className="p-3 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6 safe-pb">
@@ -45,6 +59,8 @@ export default async function UsersPage() {
           <Plus size={18} /> Add New User
         </Link>
       </div>
+
+      {queryError && <DisruptionBanner message={queryError} />}
 
       <div className="glass-table-container rounded-3xl shadow-sm border border-white/70 overflow-hidden">
         <div className="overflow-x-auto custom-scrollbar touch-scroll">

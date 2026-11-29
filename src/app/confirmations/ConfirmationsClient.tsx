@@ -36,6 +36,7 @@ import {
   bulkMarkConfirmationDone, 
   bulkUndoConfirmation 
 } from './actions';
+import DisruptionBanner from '@/components/DisruptionBanner';
 
 interface WorkerItem {
   id: string;
@@ -65,6 +66,7 @@ interface ConfirmationsClientProps {
   departments: { id: string; name: string }[];
   userRole?: string;
   canAccessWorkers?: boolean;
+  queryError?: string | null;
 }
 
 export default function ConfirmationsClient({
@@ -73,6 +75,7 @@ export default function ConfirmationsClient({
   departments,
   userRole,
   canAccessWorkers = true,
+  queryError = null,
 }: ConfirmationsClientProps) {
   const [workers, setWorkers] = useState<WorkerItem[]>(initialWorkers);
   const [activeTab, setActiveTab] = useState<'6m' | '3y'>('6m');
@@ -180,71 +183,78 @@ export default function ConfirmationsClient({
     return formatDate(due);
   }, []);
 
-  // Precomputed counts for badges
-  const pending6mCount = useMemo(() => {
-    return workers.filter((w) => !w.confirmed6mAt && isEligibleFor6M(w)).length;
-  }, [workers, isEligibleFor6M]);
+  // Precompute eligibility, counts, and search index in a single pass for sub-millisecond filtering
+  const { workerMetaMap, pending6mCount, confirmed6mCount, pending3yCount, confirmed3yCount } = useMemo(() => {
+    const meta = new Map<string, { eligible6m: boolean; eligible3y: boolean; searchCorpus: string }>();
+    let p6m = 0;
+    let c6m = 0;
+    let p3y = 0;
+    let c3y = 0;
 
-  const confirmed6mCount = useMemo(() => {
-    return workers.filter((w) => !!w.confirmed6mAt).length;
-  }, [workers]);
+    for (const w of workers) {
+      const eligible6m = isEligibleFor6M(w);
+      const eligible3y = isEligibleFor3Y(w);
 
-  const pending3yCount = useMemo(() => {
-    return workers.filter((w) => !w.confirmed3yAt && isEligibleFor3Y(w)).length;
-  }, [workers, isEligibleFor3Y]);
+      if (w.confirmed6mAt) {
+        c6m++;
+      } else if (eligible6m) {
+        p6m++;
+      }
 
-  const confirmed3yCount = useMemo(() => {
-    return workers.filter((w) => !!w.confirmed3yAt).length;
-  }, [workers]);
+      if (w.confirmed3yAt) {
+        c3y++;
+      } else if (eligible3y) {
+        p3y++;
+      }
 
-  // Filtered workers based on current view
+      const searchCorpus = `${w.workerId} ${w.name} ${w.designation || ''} ${w.department?.name || ''} ${w.section?.name || ''} ${w.subSection?.name || ''} ${w.phone || ''}`.toLowerCase();
+      meta.set(w.id, { eligible6m, eligible3y, searchCorpus });
+    }
+
+    return {
+      workerMetaMap: meta,
+      pending6mCount: p6m,
+      confirmed6mCount: c6m,
+      pending3yCount: p3y,
+      confirmed3yCount: c3y,
+    };
+  }, [workers, isEligibleFor6M, isEligibleFor3Y]);
+
+  // Filtered workers based on current view (O(1) map lookup + fast substring match)
   const displayedWorkers = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
     return workers.filter((w) => {
-      // Tab filter
+      const meta = workerMetaMap.get(w.id);
+
       if (activeTab === '6m') {
         if (viewStatus === 'pending') {
-          if (w.confirmed6mAt) return false;
-          if (!isEligibleFor6M(w)) return false;
-        } else {
-          if (!w.confirmed6mAt) return false;
+          if (w.confirmed6mAt || !meta?.eligible6m) return false;
+        } else if (!w.confirmed6mAt) {
+          return false;
         }
       } else {
         if (viewStatus === 'pending') {
-          if (w.confirmed3yAt) return false;
-          if (!isEligibleFor3Y(w)) return false;
-        } else {
-          if (!w.confirmed3yAt) return false;
-        }
-      }
-
-      // Company filter
-      if (selectedCompany && w.company?.id !== selectedCompany) {
-        return false;
-      }
-
-      // Department filter
-      if (selectedDepartment && w.department?.id !== selectedDepartment) {
-        return false;
-      }
-
-      // Search query
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        const matchId = w.workerId.toLowerCase().includes(q);
-        const matchName = w.name.toLowerCase().includes(q);
-        const matchDes = (w.designation || '').toLowerCase().includes(q);
-        const matchDept = (w.department?.name || '').toLowerCase().includes(q);
-        const matchSec = (w.section?.name || '').toLowerCase().includes(q);
-        const matchSubSec = (w.subSection?.name || '').toLowerCase().includes(q);
-        const matchPhone = (w.phone || '').toLowerCase().includes(q);
-        if (!matchId && !matchName && !matchDes && !matchDept && !matchSec && !matchSubSec && !matchPhone) {
+          if (w.confirmed3yAt || !meta?.eligible3y) return false;
+        } else if (!w.confirmed3yAt) {
           return false;
         }
       }
 
+      if (selectedCompany && w.company?.id !== selectedCompany) {
+        return false;
+      }
+
+      if (selectedDepartment && w.department?.id !== selectedDepartment) {
+        return false;
+      }
+
+      if (q && !(meta?.searchCorpus.includes(q))) {
+        return false;
+      }
+
       return true;
     });
-  }, [workers, activeTab, viewStatus, selectedCompany, selectedDepartment, searchQuery, isEligibleFor6M, isEligibleFor3Y]);
+  }, [workers, workerMetaMap, activeTab, viewStatus, selectedCompany, selectedDepartment, searchQuery]);
 
   // Master selection state helpers
   const isAllDisplayedSelected = useMemo(() => {
@@ -627,6 +637,9 @@ export default function ConfirmationsClient({
           Status: {viewStatus === 'pending' ? 'Pending for Approval' : 'Confirmed Records'} | Printed on: <span suppressHydrationWarning>{formatDateTime(new Date())}</span>
         </p>
       </div>
+
+      {/* Temporary disruption banner */}
+      {queryError && <DisruptionBanner message={queryError} />}
 
       {/* Module Navigation Tabs */}
       <div className="print:hidden flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 glass-card bg-white/70 backdrop-blur-xl p-2 rounded-2xl border border-white/60 shadow-glass">

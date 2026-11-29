@@ -12,6 +12,7 @@ import DeleteWorkerButton from '@/components/DeleteWorkerButton';
 import BulkDeleteWorkersModal from '@/components/BulkDeleteWorkersModal';
 import ReconnectButton from '@/components/ReconnectButton';
 import { unstable_cache } from 'next/cache';
+import { hasModuleAccess } from '@/lib/permissions';
 
 export const dynamic = 'force-dynamic';
 
@@ -74,13 +75,7 @@ export default async function WorkersPage({
   const role = user?.role;
   const isAdmin = role === 'SUPER_ADMIN' || role === 'ADMIN';
 
-  const hasModule = (modName: string) => {
-    if (!user) return false;
-    if (user.role === 'SUPER_ADMIN') return true;
-    if (user.modules === '*') return true;
-    const mods = (user.modules || '').split(',').map((m: string) => m.trim());
-    return mods.includes(modName);
-  };
+  const hasModule = (modName: string) => hasModuleAccess(user, modName);
 
   // If user does not have permission for the full workers directory, redirect to allowed submodule or home
   if (!hasModule('WORKERS')) {

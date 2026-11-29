@@ -1,68 +1,93 @@
 import { Suspense } from 'react';
-import prisma from '@/lib/prisma';
+import prisma, { withDbTimeout } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
+import { redirect } from 'next/navigation';
+import { hasModuleAccess } from '@/lib/permissions';
+import { safeToIsoRequired } from '@/lib/formatDate';
+import DisruptionBanner from '@/components/DisruptionBanner';
 import RecruitmentClient, { SubSectionManpowerItem, HierarchyCompany, JobItem } from './RecruitmentClient';
 
 export const dynamic = 'force-dynamic';
 
 export default async function RecruitmentPage() {
   const session = await getSession();
-  const userRole = session?.user?.role;
+  if (!session?.user) {
+    redirect('/login');
+  }
+  const userRole = session.user.role;
+  if (!hasModuleAccess(session.user, 'RECRUITMENT')) {
+    redirect('/');
+  }
 
-  // Fetch all recruitment data concurrently in parallel
-  const [companies, recruitmentsData, applicantsData] = await Promise.all([
-    prisma.company.findMany({
-      orderBy: { name: 'asc' },
-      include: {
-        departments: {
+  let companies: any[] = [];
+  let recruitmentsData: any[] = [];
+  let applicantsData: any[] = [];
+  let queryError: string | null = null;
+
+  try {
+    const [companiesRes, recruitmentsRes, applicantsRes] = await Promise.allSettled([
+      withDbTimeout(
+        prisma.company.findMany({
           orderBy: { name: 'asc' },
           include: {
-            sections: {
+            departments: {
               orderBy: { name: 'asc' },
               include: {
-                _count: {
-                  select: {
-                    workers: {
-                      where: { isActive: true, isDeleted: false }
-                    }
-                  }
-                },
-                subSections: {
+                sections: {
                   orderBy: { name: 'asc' },
                   include: {
                     _count: {
                       select: {
-                        workers: {
-                          where: { isActive: true, isDeleted: false }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }),
-    prisma.recruitment.findMany({
-      orderBy: { createdAt: 'desc' },
-      include: {
-        _count: {
-          select: { applicants: true }
-        }
-      }
-    }),
-    prisma.applicant.findMany({
-      orderBy: { createdAt: 'desc' },
-      include: {
-        company: { select: { id: true, name: true } },
-        department: { select: { id: true, name: true } }
-      }
-    })
-  ]);
+                        workers: { where: { isActive: true, isDeleted: false } },
+                      },
+                    },
+                    subSections: {
+                      orderBy: { name: 'asc' },
+                      include: {
+                        _count: {
+                          select: {
+                            workers: { where: { isActive: true, isDeleted: false } },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        }),
+        8000
+      ),
+      withDbTimeout(
+        prisma.recruitment.findMany({
+          orderBy: { createdAt: 'desc' },
+          include: { _count: { select: { applicants: true } } },
+        }),
+        6000
+      ),
+      withDbTimeout(
+        prisma.applicant.findMany({
+          orderBy: { createdAt: 'desc' },
+          include: {
+            company: { select: { id: true, name: true } },
+            department: { select: { id: true, name: true } },
+          },
+        }),
+        6000
+      ),
+    ]);
 
-  // Flatten into table items
+    if (companiesRes.status === 'fulfilled') companies = companiesRes.value || [];
+    else queryError = 'Failed to load company manpower hierarchy.';
+
+    if (recruitmentsRes.status === 'fulfilled') recruitmentsData = recruitmentsRes.value || [];
+    if (applicantsRes.status === 'fulfilled') applicantsData = applicantsRes.value || [];
+  } catch (err: any) {
+    console.error('[RecruitmentPage] Error:', err);
+    queryError = err?.message || 'Database connection error';
+  }
+
   const items: SubSectionManpowerItem[] = [];
 
   for (const company of companies) {
@@ -89,16 +114,16 @@ export default async function RecruitmentPage() {
     }
   }
 
-  const recruitments: JobItem[] = recruitmentsData.map(r => ({
+  const recruitments: JobItem[] = recruitmentsData.map((r) => ({
     id: r.id,
     title: r.title,
     description: r.description,
     status: r.status,
-    createdAt: r.createdAt.toISOString(),
-    _count: r._count
+    createdAt: safeToIsoRequired(r.createdAt),
+    _count: r._count,
   }));
 
-  const candidates = applicantsData.map(a => ({
+  const candidates = applicantsData.map((a) => ({
     id: a.id,
     name: a.name,
     phone: a.phone,
@@ -115,39 +140,42 @@ export default async function RecruitmentPage() {
     company: a.company,
     department: a.department,
     hiredAsWorkerId: a.hiredAsWorkerId,
-    createdAt: a.createdAt.toISOString()
+    createdAt: safeToIsoRequired(a.createdAt),
   }));
 
-  const serializableCompanies: HierarchyCompany[] = companies.map(c => ({
+  const serializableCompanies: HierarchyCompany[] = companies.map((c) => ({
     id: c.id,
     name: c.name,
-    departments: c.departments.map(d => ({
+    departments: c.departments.map((d: any) => ({
       id: d.id,
       name: d.name,
-      sections: d.sections.map(s => ({
+      sections: d.sections.map((s: any) => ({
         id: s.id,
         name: s.name,
-        _count: {
-          workers: s._count?.workers || 0
-        },
-        subSections: s.subSections.map(sub => ({
+        _count: { workers: s._count?.workers || 0 },
+        subSections: s.subSections.map((sub: any) => ({
           id: sub.id,
           name: sub.name,
           authorizedManpower: sub.authorizedManpower || 0,
-          _count: {
-            workers: sub._count?.workers || 0
-          }
-        }))
-      }))
-    }))
+          _count: { workers: sub._count?.workers || 0 },
+        })),
+      })),
+    })),
   }));
 
   return (
-    <Suspense fallback={
-      <div className="p-8 text-center text-gray-500 font-medium flex items-center justify-center min-h-[400px]">
-        Loading recruitment data...
-      </div>
-    }>
+    <Suspense
+      fallback={
+        <div className="p-8 text-center text-gray-500 font-medium flex items-center justify-center min-h-[400px]">
+          Loading recruitment data...
+        </div>
+      }
+    >
+      {queryError && (
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+          <DisruptionBanner message={queryError} />
+        </div>
+      )}
       <RecruitmentClient
         initialItems={items}
         recruitments={recruitments}

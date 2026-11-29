@@ -1,32 +1,33 @@
-import prisma from '@/lib/prisma';
+import prisma, { withDbTimeout } from '@/lib/prisma';
 import { updateWorker } from '../../actions';
 import Link from 'next/link';
 import DynamicCompanySelectors from '@/components/DynamicCompanySelectors';
 import SalaryFields from '../../new/SalaryFields';
 import { notFound } from 'next/navigation';
+import { getCachedCompanyHierarchy } from '@/lib/orgCache';
+import { formatDateToInput } from '@/lib/formatDate';
 
+export const dynamic = 'force-dynamic';
 
 export default async function EditWorkerPage({ params }: { params: { id: string } }) {
-  const worker = await prisma.worker.findUnique({
-    where: { id: params.id }
-  });
+  const [workerRes, companiesRes] = await Promise.allSettled([
+    withDbTimeout(
+      prisma.worker.findUnique({
+        where: { id: params.id },
+      }),
+      6000,
+      null
+    ),
+    getCachedCompanyHierarchy(),
+  ]);
+
+  const worker = workerRes.status === 'fulfilled' ? workerRes.value : null;
 
   if (!worker || worker.isDeleted) {
     return notFound();
   }
 
-  const companies = await prisma.company.findMany({ 
-    orderBy: { name: 'asc' },
-    include: {
-      departments: {
-        include: {
-          sections: {
-            include: { subSections: true }
-          }
-        }
-      }
-    }
-  });
+  const companies = companiesRes.status === 'fulfilled' ? companiesRes.value || [] : [];
 
   const updateAction = updateWorker.bind(null, worker.id);
 
@@ -151,7 +152,7 @@ export default async function EditWorkerPage({ params }: { params: { id: string 
               />
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Join Date</label>
-                <input type="date" name="joinDate" className="w-full border rounded p-2 outline-none focus:border-blue-500" defaultValue={new Date(worker.joinDate).toISOString().split('T')[0]} />
+                <input type="date" name="joinDate" className="w-full border rounded p-2 outline-none focus:border-blue-500" defaultValue={formatDateToInput(worker.joinDate)} />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Designation</label>

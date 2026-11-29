@@ -1,7 +1,11 @@
-import prisma from '@/lib/prisma';
+import prisma, { withDbTimeout } from '@/lib/prisma';
 import { markAttendance } from '../actions';
 import Link from 'next/link';
 import { ArrowLeft, Building2, Calendar, ClipboardCheck, Sparkles, User, Users } from 'lucide-react';
+import { getSession } from '@/lib/auth';
+import { redirect } from 'next/navigation';
+import { hasModuleAccess } from '@/lib/permissions';
+import { getCachedCompanies } from '@/lib/orgCache';
 
 export const metadata = {
   title: 'Mark Attendance | HR ERP',
@@ -10,29 +14,44 @@ export const metadata = {
 export const dynamic = 'force-dynamic';
 
 export default async function MarkAttendancePage({ searchParams }: { searchParams: { companyId?: string } }) {
-  const companies = await prisma.company.findMany({
-    select: { id: true, name: true },
-    orderBy: { name: 'asc' }
-  });
-  
-  const selectedCompanyId = searchParams.companyId || '';
-  
-  let workers: any[] = [];
-  if (selectedCompanyId) {
-    workers = await prisma.worker.findMany({
-      where: { 
-        companyId: selectedCompanyId,
-        isActive: true,
-        isDeleted: false
-      },
-      select: {
-        id: true,
-        workerId: true,
-        name: true
-      },
-      orderBy: { name: 'asc' }
-    });
+  const session = await getSession();
+  if (!session?.user) {
+    redirect('/login');
   }
+  if (!hasModuleAccess(session.user, 'ATTENDANCE')) {
+    redirect('/');
+  }
+
+  const selectedCompanyId = searchParams?.companyId || '';
+
+  const [companiesRes, workersRes] = await Promise.allSettled([
+    getCachedCompanies(),
+    selectedCompanyId
+      ? withDbTimeout(
+          prisma.worker.findMany({
+            where: {
+              companyId: selectedCompanyId,
+              isActive: true,
+              isDeleted: false,
+            },
+            select: {
+              id: true,
+              workerId: true,
+              name: true,
+            },
+            orderBy: { name: 'asc' },
+          }),
+          8000,
+          []
+        )
+      : Promise.resolve([]),
+  ]);
+
+  const companies =
+    companiesRes.status === 'fulfilled'
+      ? (companiesRes.value || []).map((c: any) => ({ id: c.id, name: c.name }))
+      : [];
+  const workers: any[] = workersRes.status === 'fulfilled' ? workersRes.value || [] : [];
 
   const today = new Date().toISOString().split('T')[0];
 

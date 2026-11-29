@@ -26,6 +26,7 @@ import {
   LogOut
 } from 'lucide-react';
 import { logoutAction } from '@/app/logout/actions';
+import { hasModuleAccess } from '@/lib/permissions';
 
 interface NavItemProps {
   href: string;
@@ -73,13 +74,7 @@ export default function Sidebar({
   const isKpiUser = user?.role === 'KPI_WORKER' || user?.role === 'KPI_EMPLOYEE' || user?.role === 'KPI_SUPERVISOR';
   const appName = isKpiUser ? 'KPI Portal' : (process.env.NEXT_PUBLIC_APP_NAME || 'HR Module');
   
-  const hasModule = (modName: string) => {
-    if (!user) return false;
-    if (user.role === 'SUPER_ADMIN') return true;
-    if (user.modules === '*') return true;
-    const mods = (user.modules || '').split(',').map((m: string) => m.trim());
-    return mods.includes(modName);
-  };
+  const hasModule = (modName: string) => hasModuleAccess(user, modName);
 
   const currentPath = pathname || '';
   const normalizedPath = currentPath.replace(/\/$/, '') || '/';

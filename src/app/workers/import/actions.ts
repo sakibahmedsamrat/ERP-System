@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { parseFlexibleDate } from '@/lib/formatDate';
 import { getSession } from '@/lib/auth';
 import { logAction } from '@/lib/audit';
+import { revalidateOrgCache } from '@/lib/orgCache';
 
 function safeRevalidatePath(path: string) {
   try {
@@ -259,6 +260,7 @@ export async function bulkImportWorkers(workers: any[]) {
       `Bulk imported / updated ${upsertOperations.length} employee record(s) via CSV`
     );
 
+    revalidateOrgCache();
     safeRevalidatePath('/workers');
     safeRevalidatePath('/workers/recycle-bin');
     safeRevalidatePath('/attendance');

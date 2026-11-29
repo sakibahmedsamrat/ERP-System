@@ -4,18 +4,13 @@ import { Users, Building2, CalendarCheck, CheckSquare, Clock, ArrowUpRight, Spar
 import { formatDate } from '@/lib/formatDate';
 import { getSession } from '@/lib/auth';
 import { markTaskDone } from './tasks/actions';
+import { hasModuleAccess } from '@/lib/permissions';
 
 export default async function Dashboard() {
   const session = await getSession();
   const user = session?.user;
   
-  const hasModule = (modName: string) => {
-    if (!user) return false;
-    if (user.role === 'SUPER_ADMIN') return true;
-    if (user.modules === '*') return true;
-    const mods = (user.modules || '').split(',').map((m: string) => m.trim().toUpperCase());
-    return mods.includes(modName.toUpperCase());
-  };
+  const hasModule = (modName: string) => hasModuleAccess(user, modName);
 
   let taskWhere: any = {};
   if (user && user.role !== 'SUPER_ADMIN' && user.role !== 'ADMIN') {
@@ -40,38 +35,38 @@ export default async function Dashboard() {
   let myTasks: any[] = [];
 
   try {
-    const dashboardData = await withDbTimeout(
-      Promise.all([
-        prisma.worker.count({ where: { isDeleted: false } }),
-        prisma.company.count(),
-        prisma.task.count({ where: taskWhere }),
+    const [wRes, cRes, tRes, aRes, mRes] = await Promise.allSettled([
+      withDbTimeout(prisma.worker.count({ where: { isDeleted: false } }), 5000),
+      withDbTimeout(prisma.company.count(), 5000),
+      withDbTimeout(prisma.task.count({ where: taskWhere }), 5000),
+      withDbTimeout(
         prisma.attendance.count({
           where: {
             status: 'PRESENT',
-            date: {
-              gte: startOfToday,
-              lte: endOfToday
-            },
-            worker: {
-              isDeleted: false
-            }
-          }
+            date: { gte: startOfToday, lte: endOfToday },
+            worker: { isDeleted: false },
+          },
         }),
-        user ? prisma.task.findMany({
-          where: { assigneeId: user.id, status: { not: 'DONE' } },
-          select: { id: true, title: true, description: true, deadline: true, status: true },
-          orderBy: { deadline: 'asc' },
-          take: 5
-        }) : Promise.resolve([])
-      ]),
-      5000,
-      [0, 0, 0, 0, []]
-    );
-    totalWorkers = dashboardData[0];
-    totalCompanies = dashboardData[1];
-    totalTasks = dashboardData[2];
-    todayAttendanceCount = dashboardData[3];
-    myTasks = dashboardData[4] || [];
+        5000
+      ),
+      user
+        ? withDbTimeout(
+            prisma.task.findMany({
+              where: { assigneeId: user.id, status: { not: 'DONE' } },
+              select: { id: true, title: true, description: true, deadline: true, status: true },
+              orderBy: { deadline: 'asc' },
+              take: 5,
+            }),
+            5000
+          )
+        : Promise.resolve([]),
+    ]);
+
+    if (wRes.status === 'fulfilled') totalWorkers = wRes.value;
+    if (cRes.status === 'fulfilled') totalCompanies = cRes.value;
+    if (tRes.status === 'fulfilled') totalTasks = tRes.value;
+    if (aRes.status === 'fulfilled') todayAttendanceCount = aRes.value;
+    if (mRes.status === 'fulfilled') myTasks = mRes.value || [];
   } catch (error) {
     console.warn('Failed or timed out fetching dashboard counts:', error);
   }

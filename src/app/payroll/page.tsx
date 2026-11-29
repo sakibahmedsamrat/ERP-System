@@ -2,6 +2,7 @@ import prisma, { withDbTimeout } from '@/lib/prisma';
 import Link from 'next/link';
 import { getSession } from '@/lib/auth';
 import { redirect } from 'next/navigation';
+import { hasModuleAccess } from '@/lib/permissions';
 import { Banknote, CreditCard, FileSpreadsheet, ArrowRight, FileCheck, CheckCircle2, Clock, Users, Sparkles } from 'lucide-react';
 
 export const metadata = {
@@ -18,14 +19,7 @@ export default async function PayrollPage() {
     redirect('/login');
   }
 
-  const hasModule = (modName: string) => {
-    if (user.role === 'SUPER_ADMIN') return true;
-    if (user.modules === '*') return true;
-    const mods = (user.modules || '').split(',').map((m: string) => m.trim().toUpperCase());
-    return mods.includes(modName.toUpperCase());
-  };
-
-  if (!hasModule('PAYROLL') && !hasModule('SETTLEMENTS')) {
+  if (!hasModuleAccess(user, 'PAYROLL') && !hasModuleAccess(user, 'SETTLEMENTS')) {
     redirect('/');
   }
 
@@ -35,33 +29,16 @@ export default async function PayrollPage() {
   let totalActiveWorkers = 0;
 
   try {
-    const counts = await withDbTimeout(
-      Promise.all([
-        prisma.settlement.count(),
-        prisma.settlement.count({
-          where: {
-            status: 'PENDING',
-          },
-        }),
-        prisma.settlement.count({
-          where: {
-            status: { in: ['APPROVED', 'PAID'] },
-          },
-        }),
-        prisma.worker.count({
-          where: {
-            isDeleted: false,
-            isActive: true,
-          },
-        }),
-      ]),
-      5000,
-      [0, 0, 0, 0]
-    );
-    totalSettlements = counts[0];
-    pendingSettlements = counts[1];
-    approvedSettlements = counts[2];
-    totalActiveWorkers = counts[3];
+    const [totalRes, pendingRes, approvedRes, workersRes] = await Promise.allSettled([
+      withDbTimeout(prisma.settlement.count(), 5000),
+      withDbTimeout(prisma.settlement.count({ where: { status: 'PENDING' } }), 5000),
+      withDbTimeout(prisma.settlement.count({ where: { status: { in: ['APPROVED', 'PAID'] } } }), 5000),
+      withDbTimeout(prisma.worker.count({ where: { isDeleted: false, isActive: true } }), 5000),
+    ]);
+    if (totalRes.status === 'fulfilled') totalSettlements = totalRes.value;
+    if (pendingRes.status === 'fulfilled') pendingSettlements = pendingRes.value;
+    if (approvedRes.status === 'fulfilled') approvedSettlements = approvedRes.value;
+    if (workersRes.status === 'fulfilled') totalActiveWorkers = workersRes.value;
   } catch (error) {
     console.warn('Failed or timed out fetching payroll metrics:', error);
   }

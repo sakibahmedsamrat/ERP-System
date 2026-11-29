@@ -1,24 +1,40 @@
 'use server'
 
-
 import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { getSession } from '@/lib/auth';
+import { hasModuleAccess } from '@/lib/permissions';
+import { parseFlexibleDate } from '@/lib/formatDate';
 
+async function requireTrainingAccess() {
+  const session = await getSession();
+  if (!session?.user) {
+    return { ok: false as const, error: 'Unauthorized: Please log in first.' };
+  }
+  if (!hasModuleAccess(session.user, 'TRAINING')) {
+    return { ok: false as const, error: 'Forbidden: Missing TRAINING permission.' };
+  }
+  return { ok: true as const, user: session.user };
+}
 
 export async function createTraining(formData: FormData): Promise<void> {
+  const auth = await requireTrainingAccess();
+  if (!auth.ok) return;
+
   const title = formData.get('title') as string;
   const description = formData.get('description') as string;
   const location = formData.get('location') as string;
   const dateStr = formData.get('date') as string;
   const workerIds = formData.getAll('workerIds[]') as string[];
   const trainerId = formData.get('trainerId') as string;
-  
+
   if (!title || !dateStr) {
     return;
   }
 
-  const date = new Date(dateStr);
+  const date = parseFlexibleDate(dateStr);
+  if (!date) return;
 
   await prisma.training.create({
     data: {
@@ -29,9 +45,9 @@ export async function createTraining(formData: FormData): Promise<void> {
       status: 'SCHEDULED',
       ...(trainerId ? { trainer: { connect: { id: trainerId } } } : {}),
       workers: {
-        connect: workerIds.map(id => ({ id }))
-      }
-    }
+        connect: workerIds.map((id) => ({ id })),
+      },
+    },
   });
 
   revalidatePath('/training');
@@ -39,18 +55,22 @@ export async function createTraining(formData: FormData): Promise<void> {
 }
 
 export async function editTraining(id: string, formData: FormData): Promise<void> {
+  const auth = await requireTrainingAccess();
+  if (!auth.ok) return;
+
   const title = formData.get('title') as string;
   const description = formData.get('description') as string;
   const location = formData.get('location') as string;
   const dateStr = formData.get('date') as string;
   const workerIds = formData.getAll('workerIds[]') as string[];
   const trainerId = formData.get('trainerId') as string;
-  
+
   if (!title || !dateStr) {
     return;
   }
 
-  const date = new Date(dateStr);
+  const date = parseFlexibleDate(dateStr);
+  if (!date) return;
 
   await prisma.training.update({
     where: { id },
@@ -61,9 +81,9 @@ export async function editTraining(id: string, formData: FormData): Promise<void
       date,
       trainerId: trainerId || null,
       workers: {
-        set: workerIds.map(id => ({ id }))
-      }
-    }
+        set: workerIds.map((wId) => ({ id: wId })),
+      },
+    },
   });
 
   revalidatePath('/training');
@@ -71,9 +91,12 @@ export async function editTraining(id: string, formData: FormData): Promise<void
 }
 
 export async function deleteTraining(id: string) {
+  const auth = await requireTrainingAccess();
+  if (!auth.ok) return { error: auth.error };
+
   try {
     await prisma.training.delete({
-      where: { id }
+      where: { id },
     });
     revalidatePath('/training');
     return { success: true };
@@ -83,9 +106,10 @@ export async function deleteTraining(id: string) {
   }
 }
 
-
-
 export async function addWorkerSkill(formData: FormData) {
+  const auth = await requireTrainingAccess();
+  if (!auth.ok) return { success: false, error: auth.error };
+
   const workerId = formData.get('workerId') as string;
   const skillCategory = (formData.get('skillCategory') as string) || 'SEWING';
   const skillName = formData.get('skillName') as string;
@@ -99,8 +123,8 @@ export async function addWorkerSkill(formData: FormData) {
   }
 
   try {
-    const certifiedDate = certifiedDateStr ? new Date(certifiedDateStr) : null;
-    const expiryDate = expiryDateStr ? new Date(expiryDateStr) : null;
+    const certifiedDate = certifiedDateStr ? parseFlexibleDate(certifiedDateStr) : null;
+    const expiryDate = expiryDateStr ? parseFlexibleDate(expiryDateStr) : null;
 
     let status = 'VALID';
     if (expiryDate) {
@@ -122,7 +146,7 @@ export async function addWorkerSkill(formData: FormData) {
         expiryDate,
         certifyingBody,
         status,
-      }
+      },
     });
 
     revalidatePath('/training');
@@ -134,9 +158,12 @@ export async function addWorkerSkill(formData: FormData) {
 }
 
 export async function deleteWorkerSkill(id: string) {
+  const auth = await requireTrainingAccess();
+  if (!auth.ok) return { success: false, error: auth.error };
+
   try {
     await prisma.workerSkill.delete({
-      where: { id }
+      where: { id },
     });
     revalidatePath('/training');
     return { success: true };
@@ -147,6 +174,9 @@ export async function deleteWorkerSkill(id: string) {
 }
 
 export async function addComplianceCertification(formData: FormData) {
+  const auth = await requireTrainingAccess();
+  if (!auth.ok) return { success: false, error: auth.error };
+
   const workerId = formData.get('workerId') as string;
   const type = (formData.get('type') as string) || 'FIRE_SAFETY';
   const issueDateStr = formData.get('issueDate') as string;
@@ -159,8 +189,11 @@ export async function addComplianceCertification(formData: FormData) {
   }
 
   try {
-    const issueDate = new Date(issueDateStr);
-    const expiryDate = new Date(expiryDateStr);
+    const issueDate = parseFlexibleDate(issueDateStr);
+    const expiryDate = parseFlexibleDate(expiryDateStr);
+    if (!issueDate || !expiryDate) {
+      return { success: false, error: 'Invalid issue or expiry date.' };
+    }
 
     const now = new Date();
     let status = 'ACTIVE';
@@ -179,7 +212,7 @@ export async function addComplianceCertification(formData: FormData) {
         certificateNumber,
         issuingAuthority,
         status,
-      }
+      },
     });
 
     revalidatePath('/training');
@@ -191,9 +224,12 @@ export async function addComplianceCertification(formData: FormData) {
 }
 
 export async function deleteComplianceCertification(id: string) {
+  const auth = await requireTrainingAccess();
+  if (!auth.ok) return { success: false, error: auth.error };
+
   try {
     await prisma.complianceCertification.delete({
-      where: { id }
+      where: { id },
     });
     revalidatePath('/training');
     return { success: true };

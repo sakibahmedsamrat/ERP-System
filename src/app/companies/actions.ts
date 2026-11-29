@@ -1,15 +1,20 @@
 'use server'
 
-
 import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
-
+import { revalidateOrgCache } from '@/lib/orgCache';
 
 export async function createCompany(formData: FormData): Promise<void> {
-  const name = formData.get('name') as string;
-  const location = formData.get('location') as string;
+  const session = await getSession();
+  const role = session?.user?.role;
+  if (!session?.user || (role !== 'SUPER_ADMIN' && role !== 'ADMIN')) {
+    return;
+  }
+
+  const name = (formData.get('name') as string)?.trim();
+  const location = (formData.get('location') as string)?.trim() || null;
 
   if (!name) {
     return;
@@ -22,6 +27,7 @@ export async function createCompany(formData: FormData): Promise<void> {
     },
   });
 
+  revalidateOrgCache();
   revalidatePath('/companies');
   redirect('/companies');
 }
@@ -41,6 +47,7 @@ export async function deleteCompany(id: string) {
       where: { id },
     });
 
+    revalidateOrgCache();
     revalidatePath('/companies');
     return { success: true };
   } catch (error: any) {
@@ -54,8 +61,8 @@ export async function updateCompany(id: string, formData: FormData): Promise<voi
   if (session?.user?.role !== 'SUPER_ADMIN') {
     return;
   }
-  const name = formData.get('name') as string;
-  const location = formData.get('location') as string;
+  const name = (formData.get('name') as string)?.trim();
+  const location = (formData.get('location') as string)?.trim() || null;
 
   if (!name) {
     return;
@@ -69,7 +76,7 @@ export async function updateCompany(id: string, formData: FormData): Promise<voi
     },
   });
 
+  revalidateOrgCache();
   revalidatePath('/companies');
   redirect('/companies');
 }
-

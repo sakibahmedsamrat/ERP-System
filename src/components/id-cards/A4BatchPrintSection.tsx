@@ -1,7 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
-import QRCode from 'qrcode';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Printer, 
   Filter, 
@@ -39,18 +38,21 @@ export default function A4BatchPrintSection({ workers, companies }: Props) {
   const [selectedWorkerIds, setSelectedWorkerIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [qrCodes, setQrCodes] = useState<Record<string, string>>({});
+  const [photoMap, setPhotoMap] = useState<Record<string, string | null>>({});
 
   // Filter workers
-  const filteredWorkers = workers.filter(w => {
-    if (selectedCompanyId && w.company?.id !== selectedCompanyId) return false;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      if (!w.name.toLowerCase().includes(q) && !w.workerId.toLowerCase().includes(q)) {
-        return false;
+  const filteredWorkers = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    return workers.filter((w) => {
+      if (selectedCompanyId && w.company?.id !== selectedCompanyId) return false;
+      if (q) {
+        if (!w.name.toLowerCase().includes(q) && !w.workerId.toLowerCase().includes(q)) {
+          return false;
+        }
       }
-    }
-    return true;
-  });
+      return true;
+    });
+  }, [workers, selectedCompanyId, searchQuery]);
 
   // Toggle selection
   const toggleSelectAll = () => {
@@ -67,27 +69,66 @@ export default function A4BatchPrintSection({ workers, companies }: Props) {
     );
   };
 
-  const selectedWorkers = workers.filter(w => selectedWorkerIds.includes(w.id));
+  const selectedWorkers = useMemo(() => {
+    const idSet = new Set(selectedWorkerIds);
+    return workers.filter((w) => idSet.has(w.id));
+  }, [workers, selectedWorkerIds]);
 
-  // Generate QR codes for selected workers
+  // Lazily fetch QR codes and photos ONLY for workers selected for batch printing
   useEffect(() => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    selectedWorkers.forEach(async (w) => {
-      if (!qrCodes[w.id]) {
-        try {
-          const verifyUrl = `${origin}/verify/badge/${w.workerId || w.id}`;
-          const qrDataUrl = await QRCode.toDataURL(verifyUrl, {
-            margin: 1,
-            width: 120,
-            color: { dark: '#0f172a', light: '#ffffff' }
-          });
-          setQrCodes(prev => ({ ...prev, [w.id]: qrDataUrl }));
-        } catch (e) {
-          console.error('Error generating QR code:', e);
-        }
-      }
-    });
-  }, [selectedWorkers, qrCodes]);
+    if (selectedWorkers.length === 0) return;
+
+    const missingPhotoIds = selectedWorkers
+      .filter((w) => !w.photoUrl && photoMap[w.id] === undefined)
+      .map((w) => w.id);
+
+    if (missingPhotoIds.length > 0) {
+      // Mark pending so concurrent effects don't double-fetch
+      const pendingPatch: Record<string, string | null> = {};
+      missingPhotoIds.forEach((id) => {
+        pendingPatch[id] = null;
+      });
+      setPhotoMap((prev) => ({ ...pendingPatch, ...prev }));
+
+      fetch(`/api/workers/search?ids=${encodeURIComponent(missingPhotoIds.join(','))}`)
+        .then((res) => res.json())
+        .then((data) => {
+          if (data?.photos) {
+            setPhotoMap((prev) => ({ ...prev, ...data.photos }));
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to load batch worker photos:', err);
+        });
+    }
+
+    const missingQrWorkers = selectedWorkers.filter((w) => !qrCodes[w.id]);
+    if (missingQrWorkers.length > 0) {
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      import('qrcode')
+        .then(async (QRCode) => {
+          const updates: Record<string, string> = {};
+          await Promise.all(
+            missingQrWorkers.map(async (w) => {
+              try {
+                const verifyUrl = `${origin}/verify/badge/${w.workerId || w.id}`;
+                updates[w.id] = await QRCode.default.toDataURL(verifyUrl, {
+                  margin: 1,
+                  width: 120,
+                  color: { dark: '#0f172a', light: '#ffffff' },
+                });
+              } catch (e) {
+                console.error('Error generating QR code:', e);
+              }
+            })
+          );
+          if (Object.keys(updates).length > 0) {
+            setQrCodes((prev) => ({ ...prev, ...updates }));
+          }
+        })
+        .catch(console.error);
+    }
+  }, [selectedWorkers, qrCodes, photoMap]);
 
   const handlePrint = () => {
     window.print();
@@ -283,10 +324,10 @@ export default function A4BatchPrintSection({ workers, companies }: Props) {
                     <div className="flex items-center gap-2.5 my-auto">
                       {/* Photo */}
                       <div className="w-[18mm] h-[22mm] rounded border border-slate-200 bg-slate-100 overflow-hidden shrink-0 flex items-center justify-center">
-                        {worker.photoUrl ? (
+                        {(worker.photoUrl || photoMap[worker.id]) ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img 
-                            src={worker.photoUrl} 
+                            src={worker.photoUrl || photoMap[worker.id] || ''} 
                             alt={worker.name} 
                             className="w-full h-full object-cover" 
                             style={{

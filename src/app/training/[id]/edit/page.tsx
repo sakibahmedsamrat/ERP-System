@@ -1,35 +1,48 @@
-import prisma from '@/lib/prisma';
+import prisma, { withDbTimeout } from '@/lib/prisma';
 import { editTraining } from '@/app/training/actions';
 import Link from 'next/link';
 import EmployeeSelect from '@/components/EmployeeSelect';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
+import { getSession } from '@/lib/auth';
+import { hasModuleAccess } from '@/lib/permissions';
 import { ArrowLeft, Calendar, GraduationCap, MapPin, Sparkles, User, Users } from 'lucide-react';
 
 export const metadata = {
   title: 'Edit Training | HR ERP',
 };
 
+export const dynamic = 'force-dynamic';
+
 export default async function EditTrainingPage({ params }: { params: { id: string } }) {
-  const training = await prisma.training.findUnique({
-    where: { id: params.id },
-    select: {
-      id: true,
-      title: true,
-      description: true,
-      location: true,
-      date: true,
-      trainerId: true,
-      trainer: { select: { id: true, name: true, workerId: true, designation: true } },
-      workers: { select: { id: true, name: true, workerId: true, designation: true } }
-    }
-  });
+  const session = await getSession();
+  if (!session?.user) redirect('/login');
+  if (!hasModuleAccess(session.user, 'TRAINING')) redirect('/');
+
+  const training = await withDbTimeout(
+    prisma.training.findUnique({
+      where: { id: params.id },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        location: true,
+        date: true,
+        trainerId: true,
+        trainer: { select: { id: true, name: true, workerId: true, designation: true } },
+        workers: { select: { id: true, name: true, workerId: true, designation: true } }
+      }
+    }),
+    6000,
+    null
+  );
 
   if (!training) {
     notFound();
   }
 
-  // format date for datetime-local
-  const dateObj = new Date(training.date);
+  // format date for datetime-local safely
+  const rawDateObj = new Date(training.date);
+  const dateObj = isNaN(rawDateObj.getTime()) ? new Date() : rawDateObj;
   const tzOffset = dateObj.getTimezoneOffset() * 60000;
   const localISOTime = (new Date(dateObj.getTime() - tzOffset)).toISOString().slice(0, 16);
 

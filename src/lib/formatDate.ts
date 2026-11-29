@@ -140,6 +140,24 @@ export function parseFlexibleDate(
   return d;
 }
 
+export function safeToIso(dateInput: string | Date | number | null | undefined): string | null {
+  if (dateInput === null || dateInput === undefined) return null;
+  const d = parseFlexibleDate(dateInput);
+  if (!d || isNaN(d.getTime())) return null;
+  try {
+    return d.toISOString();
+  } catch {
+    return null;
+  }
+}
+
+export function safeToIsoRequired(
+  dateInput: string | Date | number | null | undefined,
+  fallback: Date = new Date()
+): string {
+  return safeToIso(dateInput) || fallback.toISOString();
+}
+
 export function formatDateToInput(dateInput: string | Date | null | undefined): string {
   if (!dateInput) return '';
   const d = parseFlexibleDate(dateInput);

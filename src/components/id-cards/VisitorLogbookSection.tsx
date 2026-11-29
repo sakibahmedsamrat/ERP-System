@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState } from 'react';
-import QRCode from 'qrcode';
 import { 
   UserCheck, 
   ShieldCheck, 
@@ -159,6 +158,7 @@ export default function VisitorLogbookSection({ visitorLogs, workers }: Props) {
     try {
       const origin = typeof window !== 'undefined' ? window.location.origin : '';
       const url = `${origin}/verify/badge/${visitor.passNumber}`;
+      const QRCode = (await import('qrcode')).default;
       const qr = await QRCode.toDataURL(url, { margin: 1, width: 140 });
       setPassQrCode(qr);
     } catch (e) {

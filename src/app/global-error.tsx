@@ -5,7 +5,6 @@ import { AlertCircle, RotateCcw } from 'lucide-react';
 
 export default function GlobalError({
   error,
-  reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
@@ -26,7 +25,8 @@ export default function GlobalError({
             The application encountered a server or database connectivity issue. Please try refreshing the page.
           </p>
           <button
-            onClick={() => reset()}
+            type="button"
+            onClick={() => window.location.reload()}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-lg shadow-blue-600/30 transition-all active:scale-95 cursor-pointer"
           >
             <RotateCcw size={15} />

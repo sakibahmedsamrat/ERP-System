@@ -1,40 +1,60 @@
-import prisma from '@/lib/prisma';
+import prisma, { withDbTimeout } from '@/lib/prisma';
 import Link from 'next/link';
 import { formatDate } from '@/lib/formatDate';
 import { Plus, Clock, Trash2, CheckCircle, CheckSquare, Sparkles } from 'lucide-react';
 import { getSession } from '@/lib/auth';
+import { redirect } from 'next/navigation';
+import { hasModuleAccess } from '@/lib/permissions';
 import { deleteTask, markTaskDone } from './actions';
+import DisruptionBanner from '@/components/DisruptionBanner';
 
 export const dynamic = 'force-dynamic';
 
 export default async function TasksPage() {
   const session = await getSession();
   const user = session?.user;
+  if (!user) {
+    redirect('/login');
+  }
+  if (!hasModuleAccess(user, 'TASKS')) {
+    redirect('/');
+  }
 
   let whereClause = {};
-  if (user && user.role !== 'SUPER_ADMIN' && user.role !== 'ADMIN') {
+  if (user.role !== 'SUPER_ADMIN' && user.role !== 'ADMIN') {
     whereClause = {
       OR: [
         { assigneeId: user.id },
-        { creatorId: user.id }
-      ]
+        { creatorId: user.id },
+      ],
     };
   }
 
-  const tasks = await prisma.task.findMany({
-    where: whereClause,
-    orderBy: { createdAt: 'desc' },
-    include: {
-      assignee: {
-        select: {
-          id: true,
-          name: true,
-          userId: true,
-          role: true
-        }
-      }
-    }
-  });
+  let tasks: any[] = [];
+  let queryError: string | null = null;
+
+  try {
+    tasks = await withDbTimeout(
+      prisma.task.findMany({
+        where: whereClause,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          assignee: {
+            select: {
+              id: true,
+              name: true,
+              userId: true,
+              role: true,
+            },
+          },
+        },
+      }),
+      6000
+    );
+  } catch (err: any) {
+    console.error('[TasksPage] Error:', err);
+    queryError = err?.message || 'Failed to load task records.';
+  }
 
   return (
     <div className="p-3 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6 safe-pb">
@@ -49,7 +69,7 @@ export default async function TasksPage() {
             Assign, track, and resolve team operational responsibilities
           </p>
         </div>
-        {user && (user.role === 'SUPER_ADMIN' || user.role === 'ADMIN') && (
+        {(user.role === 'SUPER_ADMIN' || user.role === 'ADMIN') && (
           <Link 
             href="/tasks/new" 
             prefetch={true}
@@ -59,6 +79,8 @@ export default async function TasksPage() {
           </Link>
         )}
       </div>
+
+      {queryError && <DisruptionBanner message={queryError} />}
 
       {tasks.length === 0 ? (
         <div className="glass-card rounded-3xl shadow-sm p-12 text-center text-slate-500 border border-white/70">
@@ -113,7 +135,7 @@ export default async function TasksPage() {
                       </button>
                     </form>
                   )}
-                  {user && (user.role === 'SUPER_ADMIN' || user.role === 'ADMIN') && (
+                  {(user.role === 'SUPER_ADMIN' || user.role === 'ADMIN') && (
                     <form action={deleteTask.bind(null, task.id)}>
                       <button 
                         type="submit" 

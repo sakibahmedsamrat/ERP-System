@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import Papa from 'papaparse';
 import { bulkImportWorkers } from './actions';
 import { useRouter } from 'next/navigation';
 import { Download, FileSpreadsheet, ArrowLeft, Upload, CheckCircle2, AlertCircle, Sparkles, Calendar, Info } from 'lucide-react';
@@ -19,11 +18,12 @@ export default function ImportWorkersPage() {
     }
   };
 
-  const handleUpload = () => {
+  const handleUpload = async () => {
     if (!file) return;
     setLoading(true);
     setMessage('');
 
+    const Papa = (await import('papaparse')).default;
     Papa.parse(file, {
       header: true,
       skipEmptyLines: true,

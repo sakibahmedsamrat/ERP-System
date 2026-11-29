@@ -1,25 +1,19 @@
-import prisma from '@/lib/prisma';
 import { createWorker } from '../actions';
 import Link from 'next/link';
 import DynamicCompanySelectors from '@/components/DynamicCompanySelectors';
 import SalaryFields from './SalaryFields';
+import { getCachedCompanyHierarchy } from '@/lib/orgCache';
 
 export const dynamic = 'force-dynamic';
 
 
 export default async function NewWorkerPage() {
-  const companies = await prisma.company.findMany({ 
-    orderBy: { name: 'asc' },
-    include: {
-      departments: {
-        include: {
-          sections: {
-            include: { subSections: true }
-          }
-        }
-      }
-    }
-  });
+  let companies: any[] = [];
+  try {
+    companies = await getCachedCompanyHierarchy();
+  } catch {
+    companies = [];
+  }
 
   return (
     <div className="p-3 sm:p-6 lg:p-8 safe-pb max-w-4xl mx-auto space-y-6">

@@ -1,81 +1,98 @@
 'use server'
 
-
 import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
-
+import { getSession } from '@/lib/auth';
+import { revalidateOrgCache } from '@/lib/orgCache';
 
 export async function bulkImportHierarchy(data: any[]) {
   try {
-    const companiesCache = new Map<string, string>();
-    const deptsCache = new Map<string, string>();
-    const sectionsCache = new Map<string, string>();
-    const subSectionsCache = new Map<string, string>();
+    const session = await getSession();
+    const role = session?.user?.role;
+    if (!session?.user || (role !== 'SUPER_ADMIN' && role !== 'ADMIN')) {
+      return { error: 'Unauthorized: Administrator privileges required.' };
+    }
+
+    if (!Array.isArray(data) || data.length === 0) {
+      return { error: 'No hierarchy data provided.' };
+    }
+
+    // Preload entire hierarchy once to eliminate per-row N+1 lookup queries
+    const [existingCompanies, existingDepts, existingSecs, existingSubSecs] = await Promise.all([
+      prisma.company.findMany({ select: { id: true, name: true } }),
+      prisma.department.findMany({ select: { id: true, name: true, companyId: true } }),
+      prisma.section.findMany({ select: { id: true, name: true, departmentId: true } }),
+      prisma.subSection.findMany({ select: { id: true, name: true, sectionId: true } }),
+    ]);
+
+    const companiesCache = new Map<string, string>(
+      existingCompanies.map((c) => [c.name.toLowerCase().trim(), c.id])
+    );
+    const deptsCache = new Map<string, string>(
+      existingDepts.map((d) => [`${d.companyId}_${d.name.toLowerCase().trim()}`, d.id])
+    );
+    const sectionsCache = new Map<string, string>(
+      existingSecs.map((s) => [`${s.departmentId}_${s.name.toLowerCase().trim()}`, s.id])
+    );
+    const subSectionsCache = new Map<string, string>(
+      existingSubSecs.map((sub) => [`${sub.sectionId}_${sub.name.toLowerCase().trim()}`, sub.id])
+    );
 
     for (const row of data) {
       const getVal = (keys: string[]) => {
-        const foundKey = Object.keys(row).find(k => keys.some(key => k.toLowerCase().trim() === key.toLowerCase()));
+        const foundKey = Object.keys(row).find((k) =>
+          keys.some((key) => k.toLowerCase().trim() === key.toLowerCase())
+        );
         return foundKey ? row[foundKey] : undefined;
       };
 
-      const companyName = getVal(['company', 'company name'])?.trim();
-      const deptName = getVal(['department'])?.trim();
-      const secName = getVal(['section'])?.trim();
-      const subSecName = getVal(['sub section', 'sub-section', 'subsection'])?.trim();
+      const companyName = getVal(['company', 'company name'])?.toString().trim();
+      const deptName = getVal(['department'])?.toString().trim();
+      const secName = getVal(['section'])?.toString().trim();
+      const subSecName = getVal(['sub section', 'sub-section', 'subsection'])?.toString().trim();
 
       if (!companyName) continue;
 
-      let companyId = companiesCache.get(companyName);
+      const compKey = companyName.toLowerCase();
+      let companyId = companiesCache.get(compKey);
       if (!companyId) {
-        let company = await prisma.company.findUnique({ where: { name: companyName } });
-        if (!company) {
-          company = await prisma.company.create({ data: { name: companyName } });
-        }
+        const company = await prisma.company.create({ data: { name: companyName } });
         companyId = company.id;
-        companiesCache.set(companyName, companyId);
+        companiesCache.set(compKey, companyId);
       }
 
       if (!deptName) continue;
-      
-      const deptKey = `${companyId}_${deptName}`;
+
+      const deptKey = `${companyId}_${deptName.toLowerCase()}`;
       let deptId = deptsCache.get(deptKey);
       if (!deptId) {
-        let dept = await prisma.department.findFirst({ where: { name: deptName, companyId } });
-        if (!dept) {
-          dept = await prisma.department.create({ data: { name: deptName, companyId } });
-        }
+        const dept = await prisma.department.create({ data: { name: deptName, companyId } });
         deptId = dept.id;
         deptsCache.set(deptKey, deptId);
       }
 
       if (!secName) continue;
 
-      const secKey = `${deptId}_${secName}`;
+      const secKey = `${deptId}_${secName.toLowerCase()}`;
       let sectionId = sectionsCache.get(secKey);
       if (!sectionId) {
-        let section = await prisma.section.findFirst({ where: { name: secName, departmentId: deptId } });
-        if (!section) {
-          section = await prisma.section.create({ data: { name: secName, departmentId: deptId } });
-        }
+        const section = await prisma.section.create({ data: { name: secName, departmentId: deptId } });
         sectionId = section.id;
         sectionsCache.set(secKey, sectionId);
       }
 
       if (!subSecName) continue;
 
-      const subSecKey = `${sectionId}_${subSecName}`;
-      let subSectionId = subSectionsCache.get(subSecKey);
-      if (!subSectionId) {
-        let subSection = await prisma.subSection.findFirst({ where: { name: subSecName, sectionId } });
-        if (!subSection) {
-          subSection = await prisma.subSection.create({ data: { name: subSecName, sectionId } });
-        }
-        subSectionId = subSection.id;
-        subSectionsCache.set(subSecKey, subSectionId);
+      const subSecKey = `${sectionId}_${subSecName.toLowerCase()}`;
+      if (!subSectionsCache.has(subSecKey)) {
+        const subSection = await prisma.subSection.create({ data: { name: subSecName, sectionId } });
+        subSectionsCache.set(subSecKey, subSection.id);
       }
     }
 
+    revalidateOrgCache();
     revalidatePath('/companies');
+    revalidatePath('/recruitment');
     return { success: true };
   } catch (error: any) {
     console.error("Bulk hierarchy import failed:", error);

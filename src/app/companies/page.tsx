@@ -1,32 +1,54 @@
-import prisma from '@/lib/prisma';
+import prisma, { withDbTimeout } from '@/lib/prisma';
 import Link from 'next/link';
 import { getSession } from '@/lib/auth';
+import { redirect } from 'next/navigation';
 import { Plus, Upload, Layers, Pencil, Building2, Sparkles } from 'lucide-react';
 import DeleteCompanyButton from '@/components/DeleteCompanyButton';
 import { deleteCompany } from './actions';
+import { hasModuleAccess } from '@/lib/permissions';
+import DisruptionBanner from '@/components/DisruptionBanner';
 
 export const dynamic = 'force-dynamic';
 
 export default async function CompaniesPage() {
   const session = await getSession();
-  const role = session?.user?.role;
+  if (!session?.user) {
+    redirect('/login');
+  }
+  const role = session.user.role;
+  if (!hasModuleAccess(session.user, 'COMPANIES')) {
+    redirect('/');
+  }
+
   const isAdmin = role === 'SUPER_ADMIN' || role === 'ADMIN';
   const isSuperAdmin = role === 'SUPER_ADMIN';
-  const companies = await prisma.company.findMany({
-    orderBy: { createdAt: 'desc' },
-    include: {
-      departments: {
+
+  let companies: any[] = [];
+  let queryError: string | null = null;
+
+  try {
+    companies = await withDbTimeout(
+      prisma.company.findMany({
+        orderBy: { createdAt: 'desc' },
         include: {
-          sections: {
-            include: { subSections: true }
-          }
-        }
-      },
-      _count: {
-        select: { workers: true }
-      }
-    }
-  });
+          departments: {
+            include: {
+              sections: {
+                include: { subSections: true },
+              },
+            },
+          },
+          _count: {
+            select: { workers: { where: { isDeleted: false } } },
+          },
+        },
+      }),
+      8000
+    );
+  } catch (err: any) {
+    console.error('[CompaniesPage] Error:', err);
+    queryError = err?.message || 'Database connection timed out while loading companies.';
+  }
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
@@ -63,6 +85,8 @@ export default async function CompaniesPage() {
         </div>
       </div>
 
+      {queryError && <DisruptionBanner message={queryError} />}
+
       <div className="space-y-6">
         {companies.map((company) => (
           <div key={company.id} className="glass-card rounded-3xl border border-white/70 shadow-sm overflow-hidden">
@@ -80,7 +104,7 @@ export default async function CompaniesPage() {
                 <div className="text-right">
                   <span className="text-[10px] uppercase font-bold text-slate-500 block">Total Employees</span>
                   <span className="bg-blue-50 text-blue-700 border border-blue-100 text-xs font-bold px-3 py-0.5 rounded-full inline-block mt-0.5 shadow-xs">
-                    {company._count.workers}
+                    {company._count?.workers ?? 0}
                   </span>
                 </div>
                 {isSuperAdmin && (
@@ -101,7 +125,7 @@ export default async function CompaniesPage() {
             
             {company.departments.length > 0 ? (
               <div className="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {company.departments.map(dept => (
+                {company.departments.map((dept: any) => (
                   <div key={dept.id} className="bg-white/70 backdrop-blur-xs border border-slate-200/70 rounded-2xl p-4 shadow-xs">
                     <h3 className="font-bold text-slate-800 border-b border-slate-200/60 pb-2 mb-3 text-sm flex items-center gap-2">
                       <Layers size={15} className="text-indigo-600" />
@@ -109,12 +133,12 @@ export default async function CompaniesPage() {
                     </h3>
                     {dept.sections.length > 0 ? (
                       <div className="space-y-3">
-                        {dept.sections.map(sec => (
+                        {dept.sections.map((sec: any) => (
                           <div key={sec.id} className="text-xs">
                             <span className="font-semibold text-slate-700 block mb-1">■ {sec.name}</span>
                             {sec.subSections.length > 0 && (
                               <ul className="pl-3 border-l-2 border-slate-200 ml-1 space-y-1 mt-1 text-slate-500">
-                                {sec.subSections.map(sub => (
+                                {sec.subSections.map((sub: any) => (
                                   <li key={sub.id} className="hover:text-slate-800 transition">
                                     • {sub.name}
                                   </li>

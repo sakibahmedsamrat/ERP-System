@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import Papa from 'papaparse';
 import { bulkImportHierarchy } from './actions';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Building2, Download, FileSpreadsheet, Loader2, Sparkles, UploadCloud } from 'lucide-react';
@@ -19,11 +18,12 @@ export default function ImportCompanyHierarchyPage() {
     }
   };
 
-  const handleUpload = () => {
+  const handleUpload = async () => {
     if (!file) return;
     setLoading(true);
     setMessage('');
 
+    const Papa = (await import('papaparse')).default;
     Papa.parse(file, {
       header: true,
       skipEmptyLines: true,
