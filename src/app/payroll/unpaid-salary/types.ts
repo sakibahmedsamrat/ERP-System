@@ -62,6 +62,7 @@ export interface UnpaidSalaryData {
   ];
   status: 'PENDING' | 'APPROVED' | 'PAID';
   padTopMargin: number;
+  showCompanyHeader?: boolean;
 }
 
 export function getDefaultTodaySlashDate(): string {
@@ -238,7 +239,8 @@ export function createInitialUnpaidSalaryData(): UnpaidSalaryData {
       { line1: 'Approved By', line2: '' },
     ],
     status: 'PENDING',
-    padTopMargin: 24,
+    padTopMargin: 14,
+    showCompanyHeader: true,
   };
 }
 
@@ -278,6 +280,7 @@ export function normalizeUnpaidSalaryData(raw: any): UnpaidSalaryData {
     ...src,
     rows,
     approvals,
+    showCompanyHeader: src.showCompanyHeader !== false,
     status: src.status === 'APPROVED' || src.status === 'PAID' ? src.status : 'PENDING',
     padTopMargin: typeof src.padTopMargin === 'number' && !Number.isNaN(src.padTopMargin)
       ? src.padTopMargin

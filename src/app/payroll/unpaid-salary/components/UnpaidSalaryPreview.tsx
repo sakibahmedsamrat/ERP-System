@@ -167,7 +167,7 @@ export const UnpaidSalaryPreview = memo(function UnpaidSalaryPreview({
     ? formData.inWords
     : formatTakaInWords(computedTotal);
 
-  const topPaddingPx = Math.round((formData.padTopMargin ?? 24) * 3.7795);
+  const topPaddingPx = Math.round((formData.padTopMargin ?? 14) * 3.7795);
 
   const updateField = <K extends keyof UnpaidSalaryData>(key: K, val: UnpaidSalaryData[K]) => {
     setFormData((prev) => ({ ...prev, [key]: val }));
@@ -234,16 +234,25 @@ export const UnpaidSalaryPreview = memo(function UnpaidSalaryPreview({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <label className="text-[11px] font-bold text-slate-700 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={formData.showCompanyHeader !== false}
+                onChange={(e) => updateField('showCompanyHeader', e.target.checked)}
+                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span>Show Logo &amp; Company Header</span>
+            </label>
             <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1.5">
               <span>Top Margin:</span>
               <input
                 type="number"
                 min={8}
                 max={55}
-                value={formData.padTopMargin ?? 24}
+                value={formData.padTopMargin ?? 14}
                 onChange={(e) =>
-                  updateField('padTopMargin', Math.max(8, Math.min(55, Number(e.target.value) || 24)))
+                  updateField('padTopMargin', Math.max(8, Math.min(55, Number(e.target.value) || 14)))
                 }
                 className="w-14 px-2 py-1 text-xs font-bold border border-slate-200 rounded-lg bg-slate-50 text-slate-800"
               />
@@ -272,12 +281,34 @@ export const UnpaidSalaryPreview = memo(function UnpaidSalaryPreview({
             lineHeight: 1.4,
             color: '#000000',
             paddingTop: `${topPaddingPx}px`,
-            paddingBottom: '72px',
+            paddingBottom: '48px',
             paddingLeft: '90px',
             paddingRight: '90px',
           }}
           className="w-[794px] min-h-[1123px] mx-auto bg-white shadow-xl border border-slate-200 print:w-full print:min-h-0 print:shadow-none print:border-none print:m-0 box-border select-text"
         >
+          {/* Settlements-Style Company Logo & Name Header */}
+          {formData.showCompanyHeader !== false && (
+            <div className="flex items-center justify-between gap-3 mb-5 pb-3 border-b border-black/80">
+              <div className="w-[100px] shrink-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/logo.png" alt="MEP Logo" className="h-14 print:h-12 object-contain" />
+              </div>
+              <div className="flex-1 text-center px-2">
+                <div className="text-[18px] leading-snug font-bold uppercase text-black">
+                  <InlineText
+                    value={formData.companyName}
+                    placeholder="MOHAMMADI ELECTRIC WORKS AND MULTI PRODUCTS (MEP) LTD."
+                    onChange={(v) => updateField('companyName', v)}
+                    bold
+                    inputClassName="w-full text-center uppercase"
+                  />
+                </div>
+              </div>
+              <div className="w-[100px] shrink-0" />
+            </div>
+          )}
+
           {/* Ref & Date Top Row */}
           <div className="flex items-baseline justify-between gap-4">
             <div className="whitespace-nowrap">
@@ -613,7 +644,7 @@ export const UnpaidSalaryPreview = memo(function UnpaidSalaryPreview({
           </div>
 
           {/* Employee Signature */}
-          <div className="mt-[60px]">
+          <div className="mt-[44px]">
             <div className="w-[140px] border-t border-black pt-[4px]">
               <InlineText
                 value={formData.employeeSignatureLabel}
@@ -624,7 +655,7 @@ export const UnpaidSalaryPreview = memo(function UnpaidSalaryPreview({
           </div>
 
           {/* 4-Column Approval Signatures */}
-          <div className="mt-[76px] grid grid-cols-[1.05fr_0.95fr_1.35fr_0.9fr] gap-6 items-start">
+          <div className="mt-[60px] grid grid-cols-[1.05fr_0.95fr_1.35fr_0.9fr] gap-6 items-start">
             {([0, 1, 2, 3] as const).map((idx) => {
               const block = formData.approvals[idx];
               const lineWidthClass =
