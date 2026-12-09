@@ -309,6 +309,38 @@ export default function UnpaidSalaryClient({
     });
   }, []);
 
+  const handleCreateForWorker = useCallback(
+    (worker: any) => {
+      if (!worker) return;
+      const fresh = createInitialUnpaidSalaryData();
+      fresh.name = worker.name || '';
+      fresh.workerId = worker.workerId || '';
+      fresh.designation = worker.designation || '';
+      fresh.department = worker.department?.name || '';
+      fresh.section = worker.section?.name || '';
+      fresh.subSection = worker.subSection?.name || '';
+      fresh.salary =
+        typeof worker.grossSalary === 'number' && worker.grossSalary > 0
+          ? String(Math.round(worker.grossSalary))
+          : '';
+      fresh.basicSalary =
+        typeof worker.basicSalary === 'number' && worker.basicSalary > 0
+          ? String(Math.round(worker.basicSalary))
+          : '';
+      fresh.companyName = worker.company?.name || fresh.companyName;
+
+      setActiveRecordId(null);
+      setActiveRefNo(null);
+      setSelectedWorker(worker);
+      setFormData(fresh);
+      startTransition(() => {
+        setMainView('generator');
+      });
+      showToast(`Loaded employee ${worker.name} (${worker.workerId})`, 'success');
+    },
+    [showToast]
+  );
+
   const handleResetDocument = useCallback(() => {
     const fresh = createInitialUnpaidSalaryData();
     if (selectedWorker) {
@@ -650,6 +682,7 @@ export default function UnpaidSalaryClient({
             onDelete={handleDeleteRecord}
             onStatusChange={handleStatusChange}
             onNewRecord={handleStartNew}
+            onCreateForWorker={handleCreateForWorker}
             loadingRecordId={loadingRecordId}
             deleteConfirmId={deleteConfirmId}
             onSetDeleteConfirmId={setDeleteConfirmId}

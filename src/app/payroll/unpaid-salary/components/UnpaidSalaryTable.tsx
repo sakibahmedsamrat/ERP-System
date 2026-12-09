@@ -1,6 +1,6 @@
 'use client';
 
-import React, { memo, useMemo } from 'react';
+import React, { memo, useMemo, useState, useEffect, useRef } from 'react';
 import {
   Search,
   Plus,
@@ -11,6 +11,7 @@ import {
   Edit3,
   X,
   Loader2,
+  UserCheck,
 } from 'lucide-react';
 import { formatDate } from '@/lib/formatDate';
 import { computeUnpaidSalaryTotal, normalizeUnpaidSalaryData } from '../types';
@@ -27,6 +28,7 @@ export interface UnpaidSalaryTableProps {
   onDelete: (recordId: string, e?: React.MouseEvent) => void;
   onStatusChange: (recordId: string, newStatus: string) => void;
   onNewRecord: () => void;
+  onCreateForWorker?: (worker: any) => void;
   loadingRecordId: string | null;
   deleteConfirmId: string | null;
   onSetDeleteConfirmId: (id: string | null) => void;
@@ -45,11 +47,67 @@ export const UnpaidSalaryTable = memo(function UnpaidSalaryTable({
   onDelete,
   onStatusChange,
   onNewRecord,
+  onCreateForWorker,
   loadingRecordId,
   deleteConfirmId,
   onSetDeleteConfirmId,
   deletingId,
 }: UnpaidSalaryTableProps) {
+  const [matchedWorkers, setMatchedWorkers] = useState<any[]>([]);
+  const [isSearchingWorkers, setIsSearchingWorkers] = useState(false);
+  const workerSearchCacheRef = useRef<Map<string, any[]>>(new Map());
+
+  useEffect(() => {
+    const q = tableSearchQuery.trim();
+    if (!q) {
+      setMatchedWorkers([]);
+      setIsSearchingWorkers(false);
+      return;
+    }
+
+    const cacheKey = q.toLowerCase();
+    const cached = workerSearchCacheRef.current.get(cacheKey);
+    if (cached) {
+      setMatchedWorkers(cached);
+      setIsSearchingWorkers(false);
+      return;
+    }
+
+    let superseded = false;
+    const controller = new AbortController();
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+    const timer = setTimeout(async () => {
+      setIsSearchingWorkers(true);
+      timeoutId = setTimeout(() => controller.abort(), 8000);
+      try {
+        const res = await fetch(`/api/workers/search?q=${encodeURIComponent(q)}`, {
+          signal: controller.signal,
+        });
+        if (!res.ok) throw new Error('Search request failed');
+        const data = await res.json();
+        if (!superseded) {
+          const workers = Array.isArray(data.workers) ? data.workers : [];
+          workerSearchCacheRef.current.set(cacheKey, workers);
+          setMatchedWorkers(workers);
+        }
+      } catch {
+        if (!superseded) {
+          setMatchedWorkers([]);
+        }
+      } finally {
+        if (timeoutId) clearTimeout(timeoutId);
+        if (!superseded) setIsSearchingWorkers(false);
+      }
+    }, 250);
+
+    return () => {
+      superseded = true;
+      controller.abort();
+      if (timeoutId) clearTimeout(timeoutId);
+      clearTimeout(timer);
+    };
+  }, [tableSearchQuery]);
   const processedRecords = useMemo(() => {
     return (records || [])
       .map((rec) => {
@@ -172,7 +230,7 @@ export const UnpaidSalaryTable = memo(function UnpaidSalaryTable({
               type="text"
               value={tableSearchQuery}
               onChange={(e) => onTableSearchChange(e.target.value)}
-              placeholder="Filter by name, ID, ref no, or month..."
+              placeholder="Search saved formats or employee ID / name..."
               className="w-full pl-10 pr-8 py-2.5 text-xs sm:text-sm glass-input rounded-2xl text-slate-800 placeholder:text-slate-400 outline-none"
             />
             {tableSearchQuery && (
@@ -187,17 +245,74 @@ export const UnpaidSalaryTable = memo(function UnpaidSalaryTable({
           </div>
         </div>
 
+        {/* Live Employee Directory Matches (when searching ID/Name directly from All Formats) */}
+        {tableSearchQuery.trim().length > 0 && (isSearchingWorkers || matchedWorkers.length > 0) && (
+          <div className="border-b border-slate-100 bg-blue-50/40 px-4 sm:px-6 py-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-blue-800">
+                <UserCheck size={15} className="text-blue-600" />
+                <span>
+                  Employees Matching &quot;{tableSearchQuery.trim()}&quot; — Click to Create Unpaid Salary Format
+                </span>
+              </div>
+              {isSearchingWorkers && (
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600">
+                  <Loader2 size={14} className="animate-spin" />
+                  <span>Searching...</span>
+                </span>
+              )}
+            </div>
+
+            {matchedWorkers.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {matchedWorkers.map((w) => (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => onCreateForWorker?.(w)}
+                    className="w-full text-left bg-white hover:bg-blue-50/80 border border-blue-200/70 hover:border-blue-400 rounded-2xl px-4 py-3 flex items-center justify-between gap-3 shadow-2xs transition group"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-sm text-slate-900 truncate">
+                          {w.name}
+                        </span>
+                        <span className="px-2 py-0.5 text-[11px] font-mono font-bold rounded-md bg-slate-100 text-slate-700">
+                          {w.workerId}
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-500 truncate mt-0.5">
+                        {[w.designation, w.department?.name, w.company?.name].filter(Boolean).join(' • ')}
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-600 group-hover:bg-blue-700 text-white text-xs font-bold shrink-0 shadow-xs transition">
+                      <Plus size={13} />
+                      <span>Create Format</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Table Content */}
         {filteredRecords.length === 0 ? (
-          <div className="p-12 sm:p-16 text-center space-y-4">
+          <div className="p-10 sm:p-14 text-center space-y-4">
             <div className="w-16 h-16 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
               <Wallet size={28} />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-800">No unpaid salary formats found</h3>
+              <h3 className="text-base font-bold text-slate-800">
+                {matchedWorkers.length > 0
+                  ? 'No saved unpaid salary formats for this search yet'
+                  : 'No unpaid salary formats found'}
+              </h3>
               <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                {tableSearchQuery || statusFilter !== 'ALL'
-                  ? 'No records match your current search or status filter.'
+                {matchedWorkers.length > 0
+                  ? 'Select one of the matching employees above to auto-fill and create an Unpaid Salary format.'
+                  : tableSearchQuery || statusFilter !== 'ALL'
+                  ? 'No saved formats or employees match your current search or status filter.'
                   : 'Create your first Unpaid Salary format by clicking New Format above.'}
               </p>
             </div>
