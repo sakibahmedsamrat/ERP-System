@@ -84,6 +84,7 @@ export default function UnpaidSalaryClient({
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const [selectedWorker, setSelectedWorker] = useState<any | null>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
+  const searchCacheRef = useRef<Map<string, any[]>>(new Map());
   const sheetRef = useRef<HTMLDivElement>(null);
 
   const [toast, setToast] = useState<{
@@ -131,7 +132,7 @@ export default function UnpaidSalaryClient({
     };
   }, [initialRecordId]);
 
-  // Debounced employee search against /api/workers/search with AbortController
+  // Debounced employee search against /api/workers/search with local cache, AbortController & 8s timeout
   useEffect(() => {
     const q = searchQuery.trim();
     if (!q) {
@@ -141,31 +142,51 @@ export default function UnpaidSalaryClient({
       return;
     }
 
+    const cacheKey = q.toLowerCase();
+    const cached = searchCacheRef.current.get(cacheKey);
+    if (cached) {
+      setSearchResults(cached);
+      setIsSearching(false);
+      setShowSearchDropdown(true);
+      setHighlightedIndex(0);
+      return;
+    }
+
+    let superseded = false;
     const controller = new AbortController();
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
     const timer = setTimeout(async () => {
       setIsSearching(true);
+      timeoutId = setTimeout(() => controller.abort(), 8000);
       try {
         const res = await fetch(`/api/workers/search?q=${encodeURIComponent(q)}`, {
           signal: controller.signal,
         });
         if (!res.ok) throw new Error('Search request failed');
         const data = await res.json();
-        if (!controller.signal.aborted) {
-          setSearchResults(Array.isArray(data.workers) ? data.workers : []);
+        if (!superseded) {
+          const results = Array.isArray(data.workers) ? data.workers : [];
+          searchCacheRef.current.set(cacheKey, results);
+          setSearchResults(results);
           setShowSearchDropdown(true);
           setHighlightedIndex(0);
         }
-      } catch (err: any) {
-        if (err?.name !== 'AbortError' && !controller.signal.aborted) {
+      } catch {
+        if (!superseded) {
           setSearchResults([]);
+          setShowSearchDropdown(true);
         }
       } finally {
-        if (!controller.signal.aborted) setIsSearching(false);
+        if (timeoutId) clearTimeout(timeoutId);
+        if (!superseded) setIsSearching(false);
       }
-    }, 180);
+    }, 250);
 
     return () => {
+      superseded = true;
       controller.abort();
+      if (timeoutId) clearTimeout(timeoutId);
       clearTimeout(timer);
     };
   }, [searchQuery]);

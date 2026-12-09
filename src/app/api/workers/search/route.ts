@@ -101,83 +101,80 @@ export async function GET(request: Request) {
     const isPureNumeric = /^\d+$/.test(qTrimmed);
     const qDigits = qTrimmed.replace(/\D/g, '');
 
-    const idOrClauses: any[] = [{ workerId: { equals: qTrimmed, mode: 'insensitive' as const } }];
-    const prefixOrClauses: any[] = [{ workerId: { startsWith: qTrimmed, mode: 'insensitive' as const } }];
-    const containsOrClauses: any[] = [{ workerId: { contains: qTrimmed, mode: 'insensitive' as const } }];
-    if (qWithoutLeadingZeros && qWithoutLeadingZeros !== qTrimmed) {
-      idOrClauses.push({ workerId: { equals: qWithoutLeadingZeros, mode: 'insensitive' as const } });
-      prefixOrClauses.push({ workerId: { startsWith: qWithoutLeadingZeros, mode: 'insensitive' as const } });
-      containsOrClauses.push({ workerId: { contains: qWithoutLeadingZeros, mode: 'insensitive' as const } });
-    }
-
-    // Search exact ID, prefix ID, contains ID, name (non-numeric queries), and phone (7+ digits only)
-    // so short Employee IDs like "4917" NEVER get polluted by unrelated phone substrings.
-    const [exactIdWorkers, prefixIdWorkers, containsIdWorkers, nameWorkers, phoneWorkers] = await Promise.all([
-      withDbTimeout(
-        prisma.worker.findMany({
-          where: { isDeleted: false, OR: idOrClauses },
-          select: selectFields,
-          take: 10,
-        }),
-        5000,
-        []
-      ),
-      withDbTimeout(
-        prisma.worker.findMany({
-          where: { isDeleted: false, OR: prefixOrClauses },
-          select: selectFields,
-          orderBy: { workerId: 'asc' },
-          take: 20,
-        }),
-        5000,
-        []
-      ),
-      withDbTimeout(
-        prisma.worker.findMany({
-          where: { isDeleted: false, OR: containsOrClauses },
-          select: selectFields,
-          orderBy: { workerId: 'asc' },
-          take: 20,
-        }),
-        5000,
-        []
-      ),
-      !isPureNumeric
-        ? withDbTimeout(
-            prisma.worker.findMany({
-              where: {
-                isDeleted: false,
-                name: { contains: qTrimmed, mode: 'insensitive' },
-              },
-              select: selectFields,
-              take: 20,
-            }),
-            5000,
-            []
-          )
-        : Promise.resolve([]),
-      qDigits.length >= 7
-        ? withDbTimeout(
-            prisma.worker.findMany({
-              where: {
-                isDeleted: false,
-                phone: { contains: qTrimmed, mode: 'insensitive' },
-              },
-              select: selectFields,
-              take: 15,
-            }),
-            5000,
-            []
-          )
-        : Promise.resolve([]),
-    ]);
-
     const workerMap = new Map<string, any>();
-    for (const w of (exactIdWorkers as any[]) || []) workerMap.set(w.id, w);
-    for (const w of (prefixIdWorkers as any[]) || []) if (!workerMap.has(w.id)) workerMap.set(w.id, w);
-    for (const w of (containsIdWorkers as any[]) || []) if (!workerMap.has(w.id)) workerMap.set(w.id, w);
-    for (const w of (nameWorkers as any[]) || []) if (!workerMap.has(w.id)) workerMap.set(w.id, w);
-    for (const w of (phoneWorkers as any[]) || []) if (!workerMap.has(w.id)) workerMap.set(w.id, w);
+
+    if (isPureNumeric) {
+      const exactCandidates =
+        qWithoutLeadingZeros && qWithoutLeadingZeros !== qTrimmed
+          ? [qTrimmed, qWithoutLeadingZeros]
+          : [qTrimmed];
+
+      // Primary query uses Worker.workerId B-tree index cleanly (no LOWER() full scan on digits)
+      const primary = await withDbTimeout(
+        prisma.worker.findMany({
+          where: {
+            isDeleted: false,
+            OR: [
+              { workerId: { in: exactCandidates } },
+              { workerId: { startsWith: qTrimmed } },
+              ...(qWithoutLeadingZeros && qWithoutLeadingZeros !== qTrimmed
+                ? [{ workerId: { startsWith: qWithoutLeadingZeros } }]
+                : []),
+            ],
+          },
+          select: selectFields,
+          orderBy: { workerId: 'asc' },
+          take: 15,
+        }),
+        4000,
+        []
+      );
+
+      for (const w of (primary as any[]) || []) workerMap.set(w.id, w);
+
+      // Only run substring/phone fallback if primary prefix matches returned fewer than 5 results
+      if (workerMap.size < 5) {
+        const fallback = await withDbTimeout(
+          prisma.worker.findMany({
+            where: {
+              isDeleted: false,
+              OR: [
+                { workerId: { contains: qTrimmed } },
+                ...(qDigits.length >= 7 ? [{ phone: { contains: qTrimmed } }] : []),
+              ],
+            },
+            select: selectFields,
+            take: 15,
+          }),
+          4000,
+          []
+        );
+        for (const w of (fallback as any[]) || []) {
+          if (!workerMap.has(w.id)) workerMap.set(w.id, w);
+        }
+      }
+    } else {
+      // Single combined query for name / alphanumeric queries (1 DB round-trip instead of 5)
+      const combined = await withDbTimeout(
+        prisma.worker.findMany({
+          where: {
+            isDeleted: false,
+            OR: [
+              { workerId: { startsWith: qTrimmed, mode: 'insensitive' } },
+              { name: { contains: qTrimmed, mode: 'insensitive' } },
+              ...(qDigits.length >= 7 ? [{ phone: { contains: qTrimmed } }] : []),
+            ],
+          },
+          select: selectFields,
+          take: 25,
+        }),
+        4500,
+        []
+      );
+      for (const w of (combined as any[]) || []) {
+        if (!workerMap.has(w.id)) workerMap.set(w.id, w);
+      }
+    }
 
     const rawWorkers = Array.from(workerMap.values());
 
@@ -234,7 +231,7 @@ export async function GET(request: Request) {
       .slice(0, 15);
 
     const res = NextResponse.json({ workers });
-    res.headers.set('Cache-Control', 'private, max-age=15, stale-while-revalidate=30');
+    res.headers.set('Cache-Control', 'private, max-age=30, stale-while-revalidate=60');
     return res;
   } catch (err: any) {
     console.error('Failed to search workers in API route:', err);
