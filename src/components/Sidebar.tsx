@@ -19,6 +19,7 @@ import {
   Sliders,
   Banknote,
   FileSpreadsheet,
+  Wallet,
   ChevronDown,
   X,
   Target,
@@ -87,7 +88,11 @@ export default function Sidebar({
     normalizedPath === '/salary-statement' || 
     normalizedPath.startsWith('/salary-statement/') || 
     normalizedPath === '/payroll/salary-statement' || 
-    normalizedPath.startsWith('/payroll/salary-statement/');
+    normalizedPath.startsWith('/payroll/salary-statement/') ||
+    normalizedPath === '/unpaid-salary' ||
+    normalizedPath.startsWith('/unpaid-salary/') ||
+    normalizedPath === '/payroll/unpaid-salary' ||
+    normalizedPath.startsWith('/payroll/unpaid-salary/');
 
   const isPayrollExactActive = normalizedPath === '/payroll';
   const isPayrollSection = isPayrollChildRoute || isPayrollExactActive;
@@ -177,6 +182,14 @@ export default function Sidebar({
         normalizedPath.startsWith('/salary-statement/') || 
         normalizedPath === '/payroll/salary-statement' || 
         normalizedPath.startsWith('/payroll/salary-statement/')
+      );
+    }
+    if (label === 'Unpaid Salary' || href === '/payroll/unpaid-salary' || href === '/unpaid-salary') {
+      return (
+        normalizedPath === '/unpaid-salary' ||
+        normalizedPath.startsWith('/unpaid-salary/') ||
+        normalizedPath === '/payroll/unpaid-salary' ||
+        normalizedPath.startsWith('/payroll/unpaid-salary/')
       );
     }
     if (label.includes('KPI') || href === '/kpi') {
@@ -363,6 +376,7 @@ export default function Sidebar({
                   <div className="pl-4 space-y-1 border-l border-white/15 ml-5 py-1">
                     {renderNavItem('/payroll/settlements', CreditCard, 'Settlements', 'text-slate-400', false, isPayrollOpen ? 0 : -1)}
                     {renderNavItem('/payroll/salary-statement', FileSpreadsheet, 'Salary Statement', 'text-slate-400', false, isPayrollOpen ? 0 : -1)}
+                    {renderNavItem('/payroll/unpaid-salary', Wallet, 'Unpaid Salary', 'text-slate-400', false, isPayrollOpen ? 0 : -1)}
                   </div>
                 </div>
               </div>

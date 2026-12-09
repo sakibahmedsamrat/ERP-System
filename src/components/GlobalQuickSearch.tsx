@@ -22,6 +22,7 @@ const MODULE_SHORTCUTS: ModuleShortcut[] = [
   { label: 'KPI Performance Management', href: '/kpi', keywords: 'kpi target score performance', mod: 'KPI' },
   { label: 'Settlements & Exit Benefits', href: '/settlements', keywords: 'settlements resign termination benefit', mod: 'SETTLEMENTS' },
   { label: 'Salary Statement Generator', href: '/payroll/salary-statement', keywords: 'salary statement certificate bank loan', mod: 'PAYROLL' },
+  { label: 'Unpaid Salary Format', href: '/payroll/unpaid-salary', keywords: 'unpaid salary dues payment voucher pending', mod: 'PAYROLL' },
   { label: 'Payroll Hub', href: '/payroll', keywords: 'payroll salary compensation', mod: 'PAYROLL' },
   { label: 'Companies & Org Hierarchy', href: '/companies', keywords: 'companies department section hierarchy', mod: 'COMPANIES' },
   { label: 'Recruitment & Manpower', href: '/recruitment', keywords: 'recruitment hiring manpower jobs', mod: 'RECRUITMENT' },

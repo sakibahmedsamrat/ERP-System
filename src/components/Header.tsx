@@ -117,6 +117,7 @@ export default function Header({
     if (pathname.startsWith('/confirmations')) return 'Employee Confirmation';
     if (pathname.startsWith('/id-cards')) return 'ID Card Generator';
     if (pathname.startsWith('/payroll/salary-statement') || pathname.startsWith('/salary-statement')) return 'Salary Statement';
+    if (pathname.startsWith('/payroll/unpaid-salary') || pathname.startsWith('/unpaid-salary')) return 'Unpaid Salary';
     if (pathname.startsWith('/payroll/settlements') || pathname.startsWith('/settlements')) return 'Settlements';
     if (pathname.startsWith('/payroll')) return 'Payroll Management';
     if (pathname.startsWith('/recruitment/manpower')) return 'Manpower Entry';

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { getSession } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import { hasModuleAccess } from '@/lib/permissions';
-import { Banknote, CreditCard, FileSpreadsheet, ArrowRight, FileCheck, CheckCircle2, Clock, Users, Sparkles } from 'lucide-react';
+import { Banknote, CreditCard, FileSpreadsheet, Wallet, ArrowRight, FileCheck, CheckCircle2, Clock, Users, Sparkles } from 'lucide-react';
 
 export const metadata = {
   title: 'Payroll Management | HR ERP',
@@ -26,18 +26,21 @@ export default async function PayrollPage() {
   let totalSettlements = 0;
   let pendingSettlements = 0;
   let approvedSettlements = 0;
+  let totalUnpaidSalaries = 0;
   let totalActiveWorkers = 0;
 
   try {
-    const [totalRes, pendingRes, approvedRes, workersRes] = await Promise.allSettled([
+    const [totalRes, pendingRes, approvedRes, unpaidRes, workersRes] = await Promise.allSettled([
       withDbTimeout(prisma.settlement.count(), 5000),
       withDbTimeout(prisma.settlement.count({ where: { status: 'PENDING' } }), 5000),
       withDbTimeout(prisma.settlement.count({ where: { status: { in: ['APPROVED', 'PAID'] } } }), 5000),
+      withDbTimeout(prisma.unpaidSalary.count(), 5000),
       withDbTimeout(prisma.worker.count({ where: { isDeleted: false, isActive: true } }), 5000),
     ]);
     if (totalRes.status === 'fulfilled') totalSettlements = totalRes.value;
     if (pendingRes.status === 'fulfilled') pendingSettlements = pendingRes.value;
     if (approvedRes.status === 'fulfilled') approvedSettlements = approvedRes.value;
+    if (unpaidRes.status === 'fulfilled') totalUnpaidSalaries = unpaidRes.value;
     if (workersRes.status === 'fulfilled') totalActiveWorkers = workersRes.value;
   } catch (error) {
     console.warn('Failed or timed out fetching payroll metrics:', error);
@@ -70,6 +73,13 @@ export default async function PayrollPage() {
             className="inline-flex items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-md shadow-blue-600/20 transition-all hover:shadow-lg"
           >
             <FileSpreadsheet size={17} /> Generate Salary Statement
+          </Link>
+          <Link
+            href="/payroll/unpaid-salary"
+            prefetch={true}
+            className="inline-flex items-center gap-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition shadow-xs"
+          >
+            <Wallet size={17} /> Unpaid Salary Format
           </Link>
           <Link
             href="/settlements/new"
@@ -125,7 +135,7 @@ export default async function PayrollPage() {
       </div>
 
       {/* Main Module Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-7">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {/* Settlements Module Card */}
         <div className="glass-card glass-card-hover rounded-3xl border border-white/70 p-8 shadow-sm flex flex-col justify-between group relative overflow-hidden">
           <div className="relative z-10">
@@ -211,6 +221,52 @@ export default async function PayrollPage() {
             <span className="text-xs bg-emerald-50 text-emerald-700 px-3 py-1.5 rounded-xl font-bold border border-emerald-100 shadow-xs">
               2-Page PDF
             </span>
+          </div>
+        </div>
+
+        {/* Unpaid Salary Format Module Card */}
+        <div className="glass-card glass-card-hover rounded-3xl border border-white/70 p-8 shadow-sm flex flex-col justify-between group relative overflow-hidden">
+          <div className="relative z-10">
+            <div className="w-14 h-14 bg-gradient-to-tr from-amber-500 to-orange-600 text-white rounded-2xl flex items-center justify-center mb-6 shadow-lg shadow-amber-500/20 group-hover:scale-105 transition-transform">
+              <Wallet size={28} />
+            </div>
+            <h2 className="text-2xl font-extrabold text-slate-900 mb-2">Unpaid Salary Format</h2>
+            <p className="text-slate-600 text-xs sm:text-sm leading-relaxed mb-6">
+              Create, auto-fill, fully edit, and print official single-page A4 Unpaid Salary &amp; Dues payment vouchers matching exact company format with itemized allowances, deductions, bank account &amp; approval signatures.
+            </p>
+
+            <ul className="space-y-3 text-xs text-slate-600 mb-6 font-semibold">
+              <li className="flex items-center gap-2">
+                <FileCheck size={16} className="text-amber-600 shrink-0" />
+                <span>Auto-fill employee info by ID or Name search</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <FileCheck size={16} className="text-amber-600 shrink-0" />
+                <span>100% inline &amp; form-editable itemized dues table</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <FileCheck size={16} className="text-amber-600 shrink-0" />
+                <span>Saved formats: {totalUnpaidSalaries} &bull; Exact A4 Print</span>
+              </li>
+            </ul>
+          </div>
+
+          <div className="pt-6 border-t border-slate-200/60 flex items-center justify-between relative z-10">
+            <Link
+              href="/payroll/unpaid-salary"
+              prefetch={true}
+              className="inline-flex items-center gap-2 text-amber-700 font-bold text-sm hover:text-amber-900 transition group-hover:translate-x-1"
+            >
+              <span>Open Unpaid Salary</span>
+              <ArrowRight size={16} />
+            </Link>
+            <Link
+              href="/payroll/unpaid-salary?new=1"
+              prefetch={true}
+              className="text-xs bg-amber-50 text-amber-800 px-3 py-1.5 rounded-xl font-bold hover:bg-amber-100 transition border border-amber-200/80 shadow-xs"
+            >
+              + Create New
+            </Link>
           </div>
         </div>
       </div>
