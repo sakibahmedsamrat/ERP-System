@@ -131,36 +131,41 @@ export default function UnpaidSalaryClient({
     };
   }, [initialRecordId]);
 
-  // Debounced employee search against /api/workers/search
+  // Debounced employee search against /api/workers/search with AbortController
   useEffect(() => {
     const q = searchQuery.trim();
     if (!q) {
       setSearchResults([]);
       setIsSearching(false);
+      setShowSearchDropdown(false);
       return;
     }
 
-    let cancelled = false;
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       setIsSearching(true);
       try {
-        const res = await fetch(`/api/workers/search?q=${encodeURIComponent(q)}`);
+        const res = await fetch(`/api/workers/search?q=${encodeURIComponent(q)}`, {
+          signal: controller.signal,
+        });
         if (!res.ok) throw new Error('Search request failed');
         const data = await res.json();
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setSearchResults(Array.isArray(data.workers) ? data.workers : []);
           setShowSearchDropdown(true);
           setHighlightedIndex(0);
         }
-      } catch {
-        if (!cancelled) setSearchResults([]);
+      } catch (err: any) {
+        if (err?.name !== 'AbortError' && !controller.signal.aborted) {
+          setSearchResults([]);
+        }
       } finally {
-        if (!cancelled) setIsSearching(false);
+        if (!controller.signal.aborted) setIsSearching(false);
       }
-    }, 200);
+    }, 180);
 
     return () => {
-      cancelled = true;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [searchQuery]);
@@ -424,37 +429,68 @@ export default function UnpaidSalaryClient({
 
   return (
     <div className="min-h-screen pb-16 print:min-h-0 print:pb-0">
-      <style jsx global>{`
-        @media print {
-          @page {
-            size: A4 portrait;
-            margin: 0mm;
-          }
-          html,
-          body {
-            background: #ffffff !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-          .unpaid-salary-container {
-            max-width: none !important;
-            width: 100% !important;
-            padding: 0 !important;
-            margin: 0 !important;
-          }
-          #unpaid-salary-printable-sheet {
-            width: 210mm !important;
-            min-height: auto !important;
-            margin: 0 auto !important;
-            box-shadow: none !important;
-            border: none !important;
-            page-break-after: avoid !important;
-            break-after: avoid !important;
-          }
-        }
-      `}</style>
+      <style
+        dangerouslySetInnerHTML={{
+          __html: `
+            @media print {
+              @page {
+                size: A4 portrait;
+                margin: 0;
+              }
+              *, *::before, *::after {
+                box-sizing: border-box !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+              }
+              html, body {
+                margin: 0 !important;
+                padding: 0 !important;
+                width: 210mm !important;
+                height: auto !important;
+                background: #ffffff !important;
+                color: #000000 !important;
+              }
+              body * {
+                visibility: hidden !important;
+              }
+              #unpaid-salary-printable-container,
+              #unpaid-salary-printable-container * {
+                visibility: visible !important;
+              }
+              #unpaid-salary-printable-container {
+                position: absolute !important;
+                left: 0 !important;
+                top: 0 !important;
+                width: 210mm !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                display: block !important;
+                opacity: 1 !important;
+                pointer-events: auto !important;
+              }
+              #unpaid-salary-printable-container .print\\:hidden {
+                display: none !important;
+                visibility: hidden !important;
+              }
+              .unpaid-salary-container {
+                max-width: none !important;
+                width: 100% !important;
+                padding: 0 !important;
+                margin: 0 !important;
+              }
+              #unpaid-salary-printable-sheet {
+                width: 210mm !important;
+                min-height: 297mm !important;
+                margin: 0 !important;
+                box-shadow: none !important;
+                border: none !important;
+                page-break-after: auto !important;
+                break-after: auto !important;
+              }
+            }
+          `,
+        }}
+      />
 
       {/* Top Sticky Action Bar */}
       <div className="sticky top-0 z-20 bg-white/85 backdrop-blur-xl border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 py-3.5 shadow-xs print:hidden">
@@ -730,6 +766,11 @@ export default function UnpaidSalaryClient({
                               </span>
                             </button>
                           ))}
+                        </div>
+                      )}
+                      {showSearchDropdown && !isSearching && searchQuery.trim().length > 0 && searchResults.length === 0 && (
+                        <div className="absolute left-0 right-0 mt-2 bg-white rounded-2xl shadow-xl border border-slate-200 px-4 py-3 text-xs text-slate-500 z-50">
+                          No employee found matching &quot;{searchQuery.trim()}&quot;. You can also type details directly into the form or sheet below.
                         </div>
                       )}
                     </div>

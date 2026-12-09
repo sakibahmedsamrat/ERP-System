@@ -98,35 +98,35 @@ export async function GET(request: Request) {
 
     const qLower = qTrimmed.toLowerCase();
     const qWithoutLeadingZeros = qTrimmed.replace(/^0+/, '');
+    const isPureNumeric = /^\d+$/.test(qTrimmed);
+    const qDigits = qTrimmed.replace(/\D/g, '');
 
-    // Search workerId, name, and phone in parallel.
-    // Querying workerId separately guarantees that employees whose workerId matches
-    // (exact, prefix, or contains) are NEVER crowded out by high volume of phone/name matches.
-    const [idWorkers, nameWorkers, phoneWorkers] = await Promise.all([
+    const idOrClauses: any[] = [{ workerId: { equals: qTrimmed, mode: 'insensitive' as const } }];
+    const prefixOrClauses: any[] = [{ workerId: { startsWith: qTrimmed, mode: 'insensitive' as const } }];
+    const containsOrClauses: any[] = [{ workerId: { contains: qTrimmed, mode: 'insensitive' as const } }];
+    if (qWithoutLeadingZeros && qWithoutLeadingZeros !== qTrimmed) {
+      idOrClauses.push({ workerId: { equals: qWithoutLeadingZeros, mode: 'insensitive' as const } });
+      prefixOrClauses.push({ workerId: { startsWith: qWithoutLeadingZeros, mode: 'insensitive' as const } });
+      containsOrClauses.push({ workerId: { contains: qWithoutLeadingZeros, mode: 'insensitive' as const } });
+    }
+
+    // Search exact ID, prefix ID, contains ID, name (non-numeric queries), and phone (7+ digits only)
+    // so short Employee IDs like "4917" NEVER get polluted by unrelated phone substrings.
+    const [exactIdWorkers, prefixIdWorkers, containsIdWorkers, nameWorkers, phoneWorkers] = await Promise.all([
       withDbTimeout(
         prisma.worker.findMany({
-          where: {
-            isDeleted: false,
-            OR: [
-              { workerId: { contains: qTrimmed, mode: 'insensitive' } },
-              ...(qWithoutLeadingZeros && qWithoutLeadingZeros !== qTrimmed
-                ? [{ workerId: { contains: qWithoutLeadingZeros, mode: 'insensitive' as const } }]
-                : []),
-            ],
-          },
+          where: { isDeleted: false, OR: idOrClauses },
           select: selectFields,
-          take: 30,
+          take: 10,
         }),
         5000,
         []
       ),
       withDbTimeout(
         prisma.worker.findMany({
-          where: {
-            isDeleted: false,
-            name: { contains: qTrimmed, mode: 'insensitive' },
-          },
+          where: { isDeleted: false, OR: prefixOrClauses },
           select: selectFields,
+          orderBy: { workerId: 'asc' },
           take: 20,
         }),
         5000,
@@ -134,20 +134,48 @@ export async function GET(request: Request) {
       ),
       withDbTimeout(
         prisma.worker.findMany({
-          where: {
-            isDeleted: false,
-            phone: { contains: qTrimmed, mode: 'insensitive' },
-          },
+          where: { isDeleted: false, OR: containsOrClauses },
           select: selectFields,
-          take: 15,
+          orderBy: { workerId: 'asc' },
+          take: 20,
         }),
         5000,
         []
       ),
+      !isPureNumeric
+        ? withDbTimeout(
+            prisma.worker.findMany({
+              where: {
+                isDeleted: false,
+                name: { contains: qTrimmed, mode: 'insensitive' },
+              },
+              select: selectFields,
+              take: 20,
+            }),
+            5000,
+            []
+          )
+        : Promise.resolve([]),
+      qDigits.length >= 7
+        ? withDbTimeout(
+            prisma.worker.findMany({
+              where: {
+                isDeleted: false,
+                phone: { contains: qTrimmed, mode: 'insensitive' },
+              },
+              select: selectFields,
+              take: 15,
+            }),
+            5000,
+            []
+          )
+        : Promise.resolve([]),
     ]);
 
     const workerMap = new Map<string, any>();
-    for (const w of (idWorkers as any[]) || []) workerMap.set(w.id, w);
+    for (const w of (exactIdWorkers as any[]) || []) workerMap.set(w.id, w);
+    for (const w of (prefixIdWorkers as any[]) || []) if (!workerMap.has(w.id)) workerMap.set(w.id, w);
+    for (const w of (containsIdWorkers as any[]) || []) if (!workerMap.has(w.id)) workerMap.set(w.id, w);
     for (const w of (nameWorkers as any[]) || []) if (!workerMap.has(w.id)) workerMap.set(w.id, w);
     for (const w of (phoneWorkers as any[]) || []) if (!workerMap.has(w.id)) workerMap.set(w.id, w);
 

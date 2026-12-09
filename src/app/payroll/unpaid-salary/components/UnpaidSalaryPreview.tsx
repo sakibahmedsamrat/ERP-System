@@ -206,10 +206,10 @@ export const UnpaidSalaryPreview = memo(function UnpaidSalaryPreview({
       id="unpaid-salary-printable-container"
       className={
         mainView === 'list' || viewMode === 'form'
-          ? 'fixed -left-[99999px] top-0 pointer-events-none opacity-0 print:static print:opacity-100 print:left-auto print:w-full print:m-0 print:p-0'
+          ? 'fixed -left-[99999px] top-0 pointer-events-none opacity-0 print:static print:block print:opacity-100 print:left-auto print:w-full print:m-0 print:p-0'
           : viewMode === 'preview'
-          ? 'max-w-4xl mx-auto space-y-5 w-full print:m-0 print:p-0 print:max-w-none print:w-full print:space-y-0'
-          : 'hidden lg:block lg:col-span-7 space-y-5 print:w-full print:m-0 print:p-0 print:space-y-0'
+          ? 'max-w-4xl mx-auto space-y-5 w-full print:block print:m-0 print:p-0 print:max-w-none print:w-full print:space-y-0'
+          : 'hidden lg:block print:block lg:col-span-7 space-y-5 print:w-full print:m-0 print:p-0 print:space-y-0'
       }
     >
       {/* Top Preview Controls (Screen only) */}
