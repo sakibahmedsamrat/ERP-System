@@ -319,7 +319,7 @@ export default function RecycleBinClient({ initialWorkers }: { initialWorkers: D
                           <div>
                             <span className="font-semibold text-slate-700">{formatDate(worker.deletedAt)}</span>
                             <span className="block text-[11px] text-slate-400">
-                              {new Date(worker.deletedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                              {new Date(worker.deletedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Dhaka' })}
                             </span>
                           </div>
                         ) : (

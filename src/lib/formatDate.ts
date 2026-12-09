@@ -168,13 +168,60 @@ export function formatDateToInput(dateInput: string | Date | null | undefined): 
   return `${year}-${month}-${day}`;
 }
 
+export const DHAKA_TIMEZONE = 'Asia/Dhaka';
+
+function getDhakaDateParts(d: Date): {
+  day: string;
+  month: string;
+  year: string;
+  hour: string;
+  minute: string;
+  ampm: string;
+} {
+  try {
+    const formatter = new Intl.DateTimeFormat('en-GB', {
+      timeZone: DHAKA_TIMEZONE,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
+    const parts = formatter.formatToParts(d);
+    const getPart = (type: string) => parts.find((p) => p.type === type)?.value || '';
+    const day = getPart('day').padStart(2, '0');
+    const month = getPart('month').padStart(2, '0');
+    const year = getPart('year');
+    const rawHour = parseInt(getPart('hour'), 10);
+    const hour = String(Number.isNaN(rawHour) ? 12 : rawHour === 0 ? 12 : rawHour).padStart(2, '0');
+    const minute = getPart('minute').padStart(2, '0');
+    const ampm = (getPart('dayPeriod') || 'AM').toUpperCase();
+    if (day && month && year) {
+      return { day, month, year, hour, minute, ampm };
+    }
+  } catch {
+    // Fallback to fixed UTC+6 arithmetic (Asia/Dhaka has no DST)
+  }
+
+  const dhaka = new Date(d.getTime() + 6 * 60 * 60 * 1000);
+  const day = String(dhaka.getUTCDate()).padStart(2, '0');
+  const month = String(dhaka.getUTCMonth() + 1).padStart(2, '0');
+  const year = String(dhaka.getUTCFullYear());
+  let hours = dhaka.getUTCHours();
+  const minute = String(dhaka.getUTCMinutes()).padStart(2, '0');
+  const ampm = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12;
+  hours = hours ? hours : 12;
+  const hour = String(hours).padStart(2, '0');
+  return { day, month, year, hour, minute, ampm };
+}
+
 export function formatDate(dateStr: string | Date | null | undefined): string {
   if (!dateStr) return '';
   const d = parseFlexibleDate(dateStr);
   if (!d) return '';
-  const day = String(d.getDate()).padStart(2, '0');
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const year = d.getFullYear();
+  const { day, month, year } = getDhakaDateParts(d);
   return `${day}-${month}-${year}`;
 }
 
@@ -182,18 +229,8 @@ export function formatDateTime(dateStr: string | Date | null | undefined): strin
   if (!dateStr) return '';
   const d = parseFlexibleDate(dateStr);
   if (!d) return '';
-  const day = String(d.getDate()).padStart(2, '0');
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const year = d.getFullYear();
-  
-  let hours = d.getHours();
-  const minutes = String(d.getMinutes()).padStart(2, '0');
-  const ampm = hours >= 12 ? 'PM' : 'AM';
-  hours = hours % 12;
-  hours = hours ? hours : 12; 
-  const strTime = `${String(hours).padStart(2, '0')}:${minutes} ${ampm}`;
-  
-  return `${day}-${month}-${year} ${strTime}`;
+  const { day, month, year, hour, minute, ampm } = getDhakaDateParts(d);
+  return `${day}-${month}-${year} ${hour}:${minute} ${ampm}`;
 }
 
 export function calculateServiceAge(

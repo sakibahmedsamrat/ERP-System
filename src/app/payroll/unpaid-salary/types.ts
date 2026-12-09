@@ -67,9 +67,24 @@ export interface UnpaidSalaryData {
 
 export function getDefaultTodaySlashDate(): string {
   const now = new Date();
-  const dd = String(now.getDate()).padStart(2, '0');
-  const mm = String(now.getMonth() + 1).padStart(2, '0');
-  const yyyy = now.getFullYear();
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Dhaka',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(now);
+    const dd = parts.find((p) => p.type === 'day')?.value;
+    const mm = parts.find((p) => p.type === 'month')?.value;
+    const yyyy = parts.find((p) => p.type === 'year')?.value;
+    if (dd && mm && yyyy) return `${dd}/${mm}/${yyyy}`;
+  } catch {
+    // fallback below
+  }
+  const dhaka = new Date(now.getTime() + 6 * 60 * 60 * 1000);
+  const dd = String(dhaka.getUTCDate()).padStart(2, '0');
+  const mm = String(dhaka.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = dhaka.getUTCFullYear();
   return `${dd}/${mm}/${yyyy}`;
 }
 
