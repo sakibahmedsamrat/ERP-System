@@ -26,6 +26,7 @@ export default async function SettlementsPage() {
     settlements = await withDbTimeout(
       prisma.settlement.findMany({
         orderBy: { createdAt: 'desc' },
+        take: 100,
         include: {
           worker: {
             select: {

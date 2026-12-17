@@ -60,7 +60,6 @@ export default async function UnpaidSalaryPage({
             statementDate: true,
             totalAmount: true,
             status: true,
-            data: true,
             createdAt: true,
             updatedAt: true,
             worker: {

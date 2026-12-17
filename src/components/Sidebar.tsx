@@ -43,7 +43,6 @@ function NavItem({ href, icon: Icon, label, color = "text-slate-300", isActive, 
   return (
     <Link 
       href={href} 
-      prefetch={true}
       tabIndex={tabIndex}
       onClick={() => {
         onClose?.();
@@ -321,7 +320,6 @@ export default function Sidebar({
               >
                 <Link
                   href="/payroll"
-                  prefetch={true}
                   onClick={(e) => {
                     if (normalizedPath === '/payroll') {
                       e.preventDefault();
@@ -394,7 +392,6 @@ export default function Sidebar({
               >
                 <Link
                   href="/recruitment"
-                  prefetch={true}
                   onClick={(e) => {
                     if (normalizedPath === '/recruitment') {
                       if (isRecruitmentParentActive) {

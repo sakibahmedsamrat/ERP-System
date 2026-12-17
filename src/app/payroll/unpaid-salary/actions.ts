@@ -238,7 +238,6 @@ export async function getSavedUnpaidSalaries(params?: {
             statementDate: true,
             totalAmount: true,
             status: true,
-            data: true,
             createdAt: true,
             updatedAt: true,
             worker: { select: WORKER_SELECT },

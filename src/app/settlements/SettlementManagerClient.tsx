@@ -980,7 +980,6 @@ export default function SettlementManagerClient({ initialSettlements }: Settleme
                         {isPending ? (
                           <Link
                             href={`/settlements/${settlement.id}/edit`}
-                            prefetch={true}
                             className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 shadow-sm transition"
                             title="Open settlement form to finalize calculation"
                           >
@@ -989,7 +988,6 @@ export default function SettlementManagerClient({ initialSettlements }: Settleme
                         ) : (
                           <Link
                             href={`/settlements/${settlement.id}/edit`}
-                            prefetch={true}
                             className="text-xs font-bold text-gray-700 hover:text-blue-600 bg-gray-100 hover:bg-gray-200 px-2.5 py-1.5 rounded-lg transition"
                           >
                             Edit
@@ -998,7 +996,6 @@ export default function SettlementManagerClient({ initialSettlements }: Settleme
 
                         <Link
                           href={`/settlements/${settlement.id}`}
-                          prefetch={true}
                           className="text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-2.5 py-1.5 rounded-lg transition flex items-center gap-1"
                         >
                           <Printer size={13} /> Print

@@ -69,21 +69,18 @@ export default async function PayrollPage() {
         <div className="flex flex-wrap items-center gap-3">
           <Link
             href="/payroll/salary-statement"
-            prefetch={true}
             className="inline-flex items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-md shadow-blue-600/20 transition-all hover:shadow-lg"
           >
             <FileSpreadsheet size={17} /> Generate Salary Statement
           </Link>
           <Link
             href="/payroll/unpaid-salary"
-            prefetch={true}
             className="inline-flex items-center gap-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition shadow-xs"
           >
             <Wallet size={17} /> Unpaid Salary Format
           </Link>
           <Link
             href="/settlements/new"
-            prefetch={true}
             className="inline-flex items-center gap-2 bg-white/80 hover:bg-white text-slate-800 border border-slate-200/80 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition shadow-xs"
           >
             <CreditCard size={17} /> New Settlement
@@ -166,16 +163,14 @@ export default async function PayrollPage() {
           <div className="pt-6 border-t border-slate-200/60 flex items-center justify-between relative z-10">
             <Link
               href="/payroll/settlements"
-              prefetch={true}
-              className="inline-flex items-center gap-2 text-indigo-600 font-bold text-sm hover:text-indigo-800 transition group-hover:translate-x-1"
+                className="inline-flex items-center gap-2 text-indigo-600 font-bold text-sm hover:text-indigo-800 transition group-hover:translate-x-1"
             >
               <span>Open Settlements</span>
               <ArrowRight size={16} />
             </Link>
             <Link
               href="/settlements/new"
-              prefetch={true}
-              className="text-xs bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-xl font-bold hover:bg-indigo-100 transition border border-indigo-100 shadow-xs"
+                className="text-xs bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-xl font-bold hover:bg-indigo-100 transition border border-indigo-100 shadow-xs"
             >
               + Create New
             </Link>
@@ -212,8 +207,7 @@ export default async function PayrollPage() {
           <div className="pt-6 border-t border-slate-200/60 flex items-center justify-between relative z-10">
             <Link
               href="/payroll/salary-statement"
-              prefetch={true}
-              className="inline-flex items-center gap-2 text-emerald-600 font-bold text-sm hover:text-emerald-800 transition group-hover:translate-x-1"
+                className="inline-flex items-center gap-2 text-emerald-600 font-bold text-sm hover:text-emerald-800 transition group-hover:translate-x-1"
             >
               <span>Generate Statement</span>
               <ArrowRight size={16} />
@@ -254,16 +248,14 @@ export default async function PayrollPage() {
           <div className="pt-6 border-t border-slate-200/60 flex items-center justify-between relative z-10">
             <Link
               href="/payroll/unpaid-salary"
-              prefetch={true}
-              className="inline-flex items-center gap-2 text-amber-700 font-bold text-sm hover:text-amber-900 transition group-hover:translate-x-1"
+                className="inline-flex items-center gap-2 text-amber-700 font-bold text-sm hover:text-amber-900 transition group-hover:translate-x-1"
             >
               <span>Open Unpaid Salary</span>
               <ArrowRight size={16} />
             </Link>
             <Link
               href="/payroll/unpaid-salary?new=1"
-              prefetch={true}
-              className="text-xs bg-amber-50 text-amber-800 px-3 py-1.5 rounded-xl font-bold hover:bg-amber-100 transition border border-amber-200/80 shadow-xs"
+                className="text-xs bg-amber-50 text-amber-800 px-3 py-1.5 rounded-xl font-bold hover:bg-amber-100 transition border border-amber-200/80 shadow-xs"
             >
               + Create New
             </Link>

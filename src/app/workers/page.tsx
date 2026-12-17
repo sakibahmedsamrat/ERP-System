@@ -496,7 +496,6 @@ export default async function WorkersPage({
                   <td className="p-3.5 font-medium text-slate-800">
                     <Link
                       href={`/workers/${worker.id}`}
-                      prefetch={true}
                       className="flex items-center gap-2 hover:text-blue-600 font-bold transition-colors group"
                     >
                       <User size={14} className="text-slate-400 group-hover:text-blue-500" />
@@ -515,14 +514,12 @@ export default async function WorkersPage({
                   <td className="p-3.5 text-right flex justify-end items-center gap-2">
                     <Link 
                       href={`/workers/${worker.id}`} 
-                      prefetch={true}
                       className="text-xs bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2.5 py-1 rounded-lg border border-indigo-200 transition font-semibold"
                     >
                       360° Profile
                     </Link>
                     <Link 
                       href={`/workers/${worker.id}/edit`} 
-                      prefetch={true}
                       className="text-xs bg-blue-50 text-blue-700 hover:bg-blue-100 px-2.5 py-1 rounded-lg border border-blue-100 transition font-semibold"
                     >
                       Edit

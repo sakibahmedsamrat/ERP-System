@@ -102,7 +102,6 @@ export default async function Dashboard() {
             <Link 
               key={idx} 
               href={card.href}
-              prefetch={true}
               className="glass-card glass-card-hover rounded-3xl p-6 flex items-center justify-between cursor-pointer group relative overflow-hidden"
             >
               <div>
@@ -141,16 +140,14 @@ export default async function Dashboard() {
             <div className="flex flex-wrap gap-3">
               <Link 
                 href="/workers" 
-                prefetch={true}
-                className="bg-white text-blue-700 px-5 py-2.5 rounded-xl font-bold text-sm hover:bg-blue-50 transition-colors shadow-sm hover:shadow flex items-center gap-1.5"
+                  className="bg-white text-blue-700 px-5 py-2.5 rounded-xl font-bold text-sm hover:bg-blue-50 transition-colors shadow-sm hover:shadow flex items-center gap-1.5"
               >
                 <span>View Employees</span>
                 <ArrowUpRight size={16} />
               </Link>
               <Link 
                 href="/payroll" 
-                prefetch={true}
-                className="bg-white/15 hover:bg-white/25 text-white border border-white/30 px-5 py-2.5 rounded-xl font-semibold text-sm transition-colors backdrop-blur-sm"
+                  className="bg-white/15 hover:bg-white/25 text-white border border-white/30 px-5 py-2.5 rounded-xl font-semibold text-sm transition-colors backdrop-blur-sm"
               >
                 Payroll &amp; Settlements
               </Link>
@@ -170,8 +167,7 @@ export default async function Dashboard() {
               </h2>
               <Link 
                 href="/tasks" 
-                prefetch={true}
-                className="text-xs text-blue-600 hover:text-blue-800 font-bold hover:underline flex items-center gap-1"
+                  className="text-xs text-blue-600 hover:text-blue-800 font-bold hover:underline flex items-center gap-1"
               >
                 <span>View All</span>
                 <ArrowUpRight size={14} />
