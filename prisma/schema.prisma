@@ -96,6 +96,7 @@ model Worker {
   hiredApplicants          Applicant[] @relation("ApplicantWorker")
   salaryStatements         SalaryStatement[]
   unpaidSalaries           UnpaidSalary[]
+  experienceCertificates   ExperienceCertificate[]
 
   // Supervisor & KPI relations
   supervisorId             String?
@@ -636,6 +637,32 @@ model UnpaidSalary {
   @@index([workerId])
   @@index([name])
   @@index([status])
+  @@index([createdAt])
+  @@index([workerDbId])
+}
+
+model ExperienceCertificate {
+  id              String   @id @default(cuid())
+  refNo           String
+  workerId        String?
+  workerDbId      String?
+  worker          Worker?  @relation(fields: [workerDbId], references: [id], onDelete: SetNull)
+  name            String
+  designation     String?
+  department      String?
+  companyName     String?
+  startDate       String?
+  endDate         String?
+  certificateDate String?
+  status          String   @default("ISSUED") // ISSUED, DRAFT
+  data            Json
+  createdById     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([refNo])
+  @@index([workerId])
+  @@index([name])
   @@index([createdAt])
   @@index([workerDbId])
 }

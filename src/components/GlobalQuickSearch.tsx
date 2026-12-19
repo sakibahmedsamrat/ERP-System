@@ -17,6 +17,7 @@ const MODULE_SHORTCUTS: ModuleShortcut[] = [
   { label: 'Dashboard Overview', href: '/', keywords: 'dashboard home overview' },
   { label: 'Employees Directory', href: '/workers', keywords: 'employees workers staff directory', mod: 'WORKERS' },
   { label: 'Employee Confirmation (6M / 3Y)', href: '/confirmations', keywords: 'confirmations probation 6 months 3 years', mod: 'CONFIRMATIONS' },
+  { label: 'Experience Certificate', href: '/experience-certificate', keywords: 'experience certificate service letter to whom it may concern', mod: 'WORKERS' },
   { label: 'ID Cards & Visitor Passes', href: '/id-cards', keywords: 'id card badge visitor pass print', mod: 'IDCARD' },
   { label: 'Attendance & Leave', href: '/attendance', keywords: 'attendance leave holiday daily', mod: 'ATTENDANCE' },
   { label: 'KPI Performance Management', href: '/kpi', keywords: 'kpi target score performance', mod: 'KPI' },

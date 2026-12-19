@@ -115,6 +115,7 @@ export default function Header({
     if (pathname.startsWith('/workers/recycle-bin')) return 'Employee Recycle Bin';
     if (pathname.startsWith('/workers')) return 'Employees';
     if (pathname.startsWith('/confirmations')) return 'Employee Confirmation';
+    if (pathname.startsWith('/experience-certificate')) return 'Experience Certificate';
     if (pathname.startsWith('/id-cards')) return 'ID Card Generator';
     if (pathname.startsWith('/payroll/salary-statement') || pathname.startsWith('/salary-statement')) return 'Salary Statement';
     if (pathname.startsWith('/payroll/unpaid-salary') || pathname.startsWith('/unpaid-salary')) return 'Unpaid Salary';

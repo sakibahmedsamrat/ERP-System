@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { 
   Plus, User, Building2, Trash2, Search, Download, Upload, Hash, 
   Briefcase, Layers, Network, FolderTree, X, ChevronLeft, ChevronRight, 
-  UserCheck, Contact, AlertCircle, RotateCcw 
+  UserCheck, Contact, AlertCircle, RotateCcw, Award 
 } from 'lucide-react';
 import { deleteWorker } from './actions';
 import { getSession } from '@/lib/auth';
@@ -306,6 +306,15 @@ export default async function WorkersPage({
               className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-4 py-2.5 rounded-xl min-h-[44px] flex items-center justify-center gap-2 transition text-xs font-bold shadow-md shadow-blue-600/20 flex-1 sm:flex-initial"
             >
               <Plus size={16} /> Add Employee
+            </Link>
+          )}
+          {(hasModule('WORKERS') || hasModule('CONFIRMATIONS') || hasModule('PAYROLL') || hasModule('SETTLEMENTS')) && (
+            <Link 
+              href="/experience-certificate" 
+              className="bg-amber-600 hover:bg-amber-700 text-white px-3.5 py-2.5 rounded-xl min-h-[44px] flex items-center justify-center gap-2 transition text-xs font-bold shadow-sm shadow-amber-600/20 flex-1 sm:flex-initial whitespace-nowrap"
+              title="Generate Experience Certificate"
+            >
+              <Award size={15} /> Experience Certificate
             </Link>
           )}
         </div>

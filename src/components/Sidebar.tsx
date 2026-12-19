@@ -198,7 +198,8 @@ export default function Sidebar({
       return (
         normalizedPath.startsWith('/workers') || 
         normalizedPath.startsWith('/confirmations') || 
-        normalizedPath.startsWith('/id-cards')
+        normalizedPath.startsWith('/id-cards') ||
+        normalizedPath.startsWith('/experience-certificate')
       );
     }
     return normalizedPath === href || (href !== '/' && normalizedPath.startsWith(href));
