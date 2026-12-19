@@ -6,6 +6,18 @@ import { logAction } from '@/lib/audit';
 import { revalidatePath } from 'next/cache';
 import { hasModuleAccess } from '@/lib/permissions';
 
+function safeRevalidate() {
+  try {
+    revalidatePath('/experience-certificate');
+  } catch {
+    // Ignore revalidation errors so callers still get a clean response
+  }
+}
+
+function toPlainJson<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value));
+}
+
 async function checkAuth() {
   const session = await getSession();
   if (!session || !session.user) {
@@ -171,9 +183,9 @@ export async function saveExperienceCertificate(
         `Updated experience certificate Ref: ${updated.refNo} for ${updated.name} (Worker ID: ${updated.workerId || 'N/A'})`
       );
 
-      revalidatePath('/experience-certificate');
+      safeRevalidate();
 
-      return { success: true, record: updated };
+      return { success: true, record: toPlainJson(updated) };
     } else {
       const created = await withDbTimeout(
         prisma.experienceCertificate.create({
@@ -208,9 +220,9 @@ export async function saveExperienceCertificate(
         `Created experience certificate Ref: ${created.refNo} for ${created.name} (Worker ID: ${created.workerId || 'N/A'})`
       );
 
-      revalidatePath('/experience-certificate');
+      safeRevalidate();
 
-      return { success: true, record: created };
+      return { success: true, record: toPlainJson(created) };
     }
   } catch (err: any) {
     console.error('Failed to save experience certificate:', err);
@@ -295,7 +307,7 @@ export async function getSavedExperienceCertificates(params?: {
 
     return {
       success: true,
-      records,
+      records: toPlainJson(records),
       total,
       page,
       totalPages: Math.ceil(total / limit),
@@ -336,7 +348,7 @@ export async function getExperienceCertificateById(id: string) {
       };
     }
 
-    return { success: true, record };
+    return { success: true, record: toPlainJson(record) };
   } catch (err: any) {
     console.error('Failed to get experience certificate by id:', err);
     return {
@@ -389,7 +401,7 @@ export async function updateExperienceCertificateStatus(
       `Updated experience certificate Ref: ${existing.refNo} (${existing.name}) status to ${validStatus}`
     );
 
-    revalidatePath('/experience-certificate');
+    safeRevalidate();
 
     return { success: true };
   } catch (err: any) {
@@ -424,7 +436,7 @@ export async function deleteExperienceCertificate(id: string) {
       `Deleted experience certificate Ref: ${existing.refNo} for ${existing.name}`
     );
 
-    revalidatePath('/experience-certificate');
+    safeRevalidate();
 
     return { success: true };
   } catch (err: any) {

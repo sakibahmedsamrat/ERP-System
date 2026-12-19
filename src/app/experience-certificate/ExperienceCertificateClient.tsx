@@ -33,17 +33,46 @@ import {
   formatCertificateHeaderDate,
   normalizeExperienceCertificateData,
 } from './types';
-import {
-  saveExperienceCertificate,
-  getSavedExperienceCertificates,
-  getExperienceCertificateById,
-  updateExperienceCertificateStatus,
-  deleteExperienceCertificate,
-  getWorkerLatestSettlementDate,
-} from './actions';
 import { ExperienceCertificateTable } from './components/ExperienceCertificateTable';
 import { ExperienceCertificateForm } from './components/ExperienceCertificateForm';
 import { ExperienceCertificatePreview } from './components/ExperienceCertificatePreview';
+
+async function safeFetchJson(url: string, init?: RequestInit): Promise<any> {
+  try {
+    const res = await fetch(url, {
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(init?.headers || {}),
+      },
+      ...init,
+    });
+    const text = await res.text();
+    let data: any = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      data = null;
+    }
+    if (data && typeof data === 'object') {
+      return data;
+    }
+    if (res.status === 401) {
+      return { success: false, error: 'Session expired. Please log in again.' };
+    }
+    return {
+      success: false,
+      error: res.ok
+        ? 'Unexpected empty response from server.'
+        : `Request failed (HTTP ${res.status}).`,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Network error. Please check your connection.',
+    };
+  }
+}
 
 export interface ExperienceCertificateClientProps {
   initialRecordId?: string;
@@ -179,8 +208,10 @@ export default function ExperienceCertificateClient({
       // Asynchronously check latest settlement lastWorkingDay (if employee has resigned/left)
       if (worker.id) {
         try {
-          const settlementRes = await getWorkerLatestSettlementDate(worker.id);
-          if (settlementRes.success && settlementRes.lastWorkingDay) {
+          const settlementRes = await safeFetchJson(
+            `/api/experience-certificate?latestSettlementFor=${encodeURIComponent(worker.id)}`
+          );
+          if (settlementRes?.success && settlementRes?.lastWorkingDay) {
             const lastDayFormatted = formatCertificateBodyDate(
               settlementRes.lastWorkingDay
             );
@@ -203,9 +234,11 @@ export default function ExperienceCertificateClient({
     let active = true;
     (async () => {
       setLoadingRecordId(initialRecordId);
-      const res = await getExperienceCertificateById(initialRecordId);
+      const res = await safeFetchJson(
+        `/api/experience-certificate/${encodeURIComponent(initialRecordId)}`
+      );
       if (!active) return;
-      if (res.success && res.record) {
+      if (res?.success && res?.record) {
         setFormData(normalizeExperienceCertificateData(res.record.data));
         setActiveRecordId(res.record.id);
         setActiveRefNo(res.record.refNo);
@@ -341,8 +374,8 @@ export default function ExperienceCertificateClient({
   };
 
   const refreshSavedRecords = useCallback(async () => {
-    const res = await getSavedExperienceCertificates({ limit: 50 });
-    if (res.success && Array.isArray(res.records)) {
+    const res = await safeFetchJson('/api/experience-certificate?limit=50');
+    if (res?.success && Array.isArray(res.records)) {
       setSavedRecords(res.records);
     }
   }, []);
@@ -365,24 +398,52 @@ export default function ExperienceCertificateClient({
 
       setIsSaving(true);
       try {
-        const res = await saveExperienceCertificate({
-          id: asNewCopy ? undefined : activeRecordId || undefined,
-          refNo: cleanRef,
-          workerId: formData.workerId || undefined,
-          name: cleanName,
-          designation: formData.designation || undefined,
-          department: formData.department || undefined,
-          companyName: formData.companyName || undefined,
-          startDate: formData.startDate || undefined,
-          endDate: formData.endDate || undefined,
-          certificateDate: formData.certificateDate || undefined,
-          status: formData.status || 'ISSUED',
-          data: formData,
+        const res = await safeFetchJson('/api/experience-certificate', {
+          method: 'POST',
+          body: JSON.stringify({
+            id: asNewCopy ? undefined : activeRecordId || undefined,
+            refNo: cleanRef,
+            workerId: formData.workerId || undefined,
+            name: cleanName,
+            designation: formData.designation || undefined,
+            department: formData.department || undefined,
+            companyName: formData.companyName || undefined,
+            startDate: formData.startDate || undefined,
+            endDate: formData.endDate || undefined,
+            certificateDate: formData.certificateDate || undefined,
+            status: formData.status || 'ISSUED',
+            data: formData,
+          }),
         });
 
-        if (res.success && res.record) {
-          setActiveRecordId(res.record.id);
-          setActiveRefNo(res.record.refNo);
+        if (res?.success && res?.record) {
+          const saved = res.record;
+          setActiveRecordId(saved.id);
+          setActiveRefNo(saved.refNo);
+          setSavedRecords((prev) => {
+            const summary = {
+              id: saved.id,
+              refNo: saved.refNo,
+              workerId: saved.workerId,
+              workerDbId: saved.workerDbId,
+              name: saved.name,
+              designation: saved.designation,
+              department: saved.department,
+              companyName: saved.companyName,
+              startDate: saved.startDate,
+              endDate: saved.endDate,
+              certificateDate: saved.certificateDate,
+              status: saved.status,
+              createdAt: saved.createdAt,
+              updatedAt: saved.updatedAt,
+              worker: saved.worker || null,
+            };
+            const exists = prev.some((r) => r.id === saved.id);
+            if (exists) {
+              return prev.map((r) => (r.id === saved.id ? summary : r));
+            }
+            return [summary, ...prev];
+          });
           showToast(
             asNewCopy
               ? 'Saved as a new Experience Certificate!'
@@ -391,10 +452,9 @@ export default function ExperienceCertificateClient({
               : 'Saved Experience Certificate!',
             'success'
           );
-          await refreshSavedRecords();
         } else {
           showToast(
-            res.error || 'Failed to save experience certificate.',
+            res?.error || 'Failed to save experience certificate.',
             'error'
           );
         }
@@ -404,7 +464,7 @@ export default function ExperienceCertificateClient({
         setIsSaving(false);
       }
     },
-    [formData, activeRecordId, refreshSavedRecords, showToast]
+    [formData, activeRecordId, showToast]
   );
 
   const handleStartNew = useCallback(() => {
@@ -439,15 +499,17 @@ export default function ExperienceCertificateClient({
   const handleEditFromTable = useCallback(
     async (recordId: string) => {
       setLoadingRecordId(recordId);
-      const res = await getExperienceCertificateById(recordId);
-      if (res.success && res.record) {
+      const res = await safeFetchJson(
+        `/api/experience-certificate/${encodeURIComponent(recordId)}`
+      );
+      if (res?.success && res?.record) {
         setFormData(normalizeExperienceCertificateData(res.record.data));
         setActiveRecordId(res.record.id);
         setActiveRefNo(res.record.refNo);
         setSelectedWorker(res.record.worker || null);
         startTransition(() => setMainView('generator'));
       } else {
-        showToast(res.error || 'Could not load certificate.', 'error');
+        showToast(res?.error || 'Could not load certificate.', 'error');
       }
       setLoadingRecordId(null);
     },
@@ -457,10 +519,12 @@ export default function ExperienceCertificateClient({
   const handlePrintFromTable = useCallback(
     async (recordId: string) => {
       setLoadingRecordId(recordId);
-      const res = await getExperienceCertificateById(recordId);
-      if (!res.success || !res.record) {
+      const res = await safeFetchJson(
+        `/api/experience-certificate/${encodeURIComponent(recordId)}`
+      );
+      if (!res?.success || !res?.record) {
         setLoadingRecordId(null);
-        showToast(res.error || 'Could not load certificate for printing.', 'error');
+        showToast(res?.error || 'Could not load certificate for printing.', 'error');
         return;
       }
 
@@ -480,8 +544,11 @@ export default function ExperienceCertificateClient({
     async (recordId: string, e?: React.MouseEvent) => {
       e?.stopPropagation();
       setDeletingId(recordId);
-      const res = await deleteExperienceCertificate(recordId);
-      if (res.success) {
+      const res = await safeFetchJson(
+        `/api/experience-certificate/${encodeURIComponent(recordId)}`,
+        { method: 'DELETE' }
+      );
+      if (res?.success) {
         setSavedRecords((prev) => prev.filter((r) => r.id !== recordId));
         if (activeRecordId === recordId) {
           setActiveRecordId(null);
@@ -490,7 +557,7 @@ export default function ExperienceCertificateClient({
         setDeleteConfirmId(null);
         showToast('Experience certificate deleted.', 'success');
       } else {
-        showToast(res.error || 'Failed to delete certificate.', 'error');
+        showToast(res?.error || 'Failed to delete certificate.', 'error');
       }
       setDeletingId(null);
     },
@@ -504,9 +571,15 @@ export default function ExperienceCertificateClient({
       setSavedRecords((prev) =>
         prev.map((r) => (r.id === recordId ? { ...r, status: normalized } : r))
       );
-      const res = await updateExperienceCertificateStatus(recordId, normalized);
-      if (!res.success) {
-        showToast(res.error || 'Failed to update status.', 'error');
+      const res = await safeFetchJson(
+        `/api/experience-certificate/${encodeURIComponent(recordId)}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ status: normalized }),
+        }
+      );
+      if (!res?.success) {
+        showToast(res?.error || 'Failed to update status.', 'error');
         await refreshSavedRecords();
       } else {
         showToast(`Status updated to ${normalized}`, 'success');
