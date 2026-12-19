@@ -50,6 +50,7 @@ export interface SalaryStatementPreviewProps {
   onResetStructureRow: (labelField: any, defaultLabel: string, amountField?: any) => void;
   onStructureChange: (field: any, val: number) => void;
   onPage2PfChange: (val: number) => void;
+  onPage2IncomeTaxChange?: (val: number) => void;
   onMonthChange: (index: 0 | 1 | 2, field: keyof MonthBreakdown, val: string | number | undefined) => void;
   onResetRowLabel: (monthIdx: 0 | 1 | 2, field: any) => void;
   onResetMonthAmount: (monthIdx: 0 | 1 | 2, field: keyof MonthBreakdown) => void;
@@ -93,6 +94,7 @@ export const SalaryStatementPreview = memo(function SalaryStatementPreview({
   onResetStructureRow,
   onStructureChange,
   onPage2PfChange,
+  onPage2IncomeTaxChange,
   onMonthChange,
   onResetRowLabel,
   onResetMonthAmount,
@@ -1416,8 +1418,29 @@ export const SalaryStatementPreview = memo(function SalaryStatementPreview({
                 />
                 <span>)</span>
               </p>
+              <p className="leading-relaxed">
+                <span>3. </span>
+                <EditableInlineText
+                  value={formData.p2Item3Label || 'Monthly Income Tax (Tk.'}
+                  defaultValue="Monthly Income Tax (Tk."
+                  onChange={(val) => setFormData((prev) => ({ ...prev, p2Item3Label: val }))}
+                  onReset={() => onResetField('p2Item3Label')}
+                />{' '}
+                <EditableInlineAmount
+                  value={formData.incomeTaxPage2 ?? 0}
+                  onChange={(val) =>
+                    onPage2IncomeTaxChange
+                      ? onPage2IncomeTaxChange(val)
+                      : setFormData((prev) => ({ ...prev, incomeTaxPage2: val }))
+                  }
+                  onReset={() => onResetField('incomeTaxPage2')}
+                  defaultValue={initialDefaults.incomeTaxPage2 ?? 0}
+                  suffix="/-"
+                />
+                <span>)</span>
+              </p>
               <div className="flex items-start gap-1">
-                <span className="shrink-0 mt-0.5">3.</span>
+                <span className="shrink-0 mt-0.5">4.</span>
                 <div className="flex-1 min-w-0">
                   <EditableInlineText
                     value={formData.disclaimer}

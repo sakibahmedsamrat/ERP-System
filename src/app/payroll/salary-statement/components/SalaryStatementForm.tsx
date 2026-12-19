@@ -342,7 +342,7 @@ export const SalaryStatementForm = memo(function SalaryStatementForm({
         Number(next.structureConveyance || 0);
       next.structureTotal = total;
       next.amountInWords = formatWordsOnly(total);
-      const net = Math.max(0, total - Number(next.pfDeductionPage2 || 0));
+      const net = Math.max(0, total - Number(next.pfDeductionPage2 || 0) - Number(next.incomeTaxPage2 || 0));
       next.monthlyPayableAmount = net;
       next.monthlyPayableInWords = formatWordsOnly(net);
       return next;
@@ -351,10 +351,22 @@ export const SalaryStatementForm = memo(function SalaryStatementForm({
 
   const handlePage2PfChange = useCallback((val: number) => {
     setFormData((prev) => {
-      const net = Math.max(0, Number(prev.structureTotal || 0) - val);
+      const net = Math.max(0, Number(prev.structureTotal || 0) - val - Number(prev.incomeTaxPage2 || 0));
       return {
         ...prev,
         pfDeductionPage2: val,
+        monthlyPayableAmount: net,
+        monthlyPayableInWords: formatWordsOnly(net),
+      };
+    });
+  }, [setFormData]);
+
+  const handlePage2IncomeTaxChange = useCallback((val: number) => {
+    setFormData((prev) => {
+      const net = Math.max(0, Number(prev.structureTotal || 0) - Number(prev.pfDeductionPage2 || 0) - val);
+      return {
+        ...prev,
+        incomeTaxPage2: val,
         monthlyPayableAmount: net,
         monthlyPayableInWords: formatWordsOnly(net),
       };
@@ -379,6 +391,8 @@ export const SalaryStatementForm = memo(function SalaryStatementForm({
       monthlyPayableInWords: initialDefaults.monthlyPayableInWords,
       pfDeductionPage2: initialDefaults.pfDeductionPage2,
       p2Item2Label: initialDefaults.p2Item2Label || 'Total deduction amount (PF purpose Tk.',
+      incomeTaxPage2: initialDefaults.incomeTaxPage2 ?? 0,
+      p2Item3Label: initialDefaults.p2Item3Label || 'Monthly Income Tax (Tk.',
     }));
   }, [initialDefaults, setFormData]);
 
@@ -388,8 +402,10 @@ export const SalaryStatementForm = memo(function SalaryStatementForm({
       bankName: initialDefaults.bankName,
       bankAccountNo: initialDefaults.bankAccountNo,
       p2Item2Label: initialDefaults.p2Item2Label || 'Total deduction amount (PF purpose Tk.',
+      p2Item3Label: initialDefaults.p2Item3Label || 'Monthly Income Tax (Tk.',
+      incomeTaxPage2: initialDefaults.incomeTaxPage2 ?? 0,
     }));
-  }, [initialDefaults.bankName, initialDefaults.bankAccountNo, initialDefaults.p2Item2Label, setFormData]);
+  }, [initialDefaults.bankName, initialDefaults.bankAccountNo, initialDefaults.p2Item2Label, initialDefaults.p2Item3Label, initialDefaults.incomeTaxPage2, setFormData]);
 
   const handleResetSignatory = useCallback(() => {
     setFormData((prev) => ({
@@ -1176,6 +1192,39 @@ export const SalaryStatementForm = memo(function SalaryStatementForm({
                     }))
                   }
                   className="w-full px-3 py-1.5 border border-emerald-300 rounded-lg text-sm bg-emerald-50 text-emerald-800 font-bold"
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-semibold text-gray-600">Item 3 Monthly Income Tax Label &amp; Amount</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onResetField('p2Item3Label');
+                    onResetField('incomeTaxPage2');
+                  }}
+                  className="text-[11px] text-slate-400 hover:text-blue-600 flex items-center gap-1 font-medium transition"
+                  title="Reset Monthly Income Tax"
+                >
+                  <RotateCcw size={10} /> Reset
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={formData.p2Item3Label ?? 'Monthly Income Tax (Tk.'}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, p2Item3Label: e.target.value }))}
+                  placeholder="Monthly Income Tax (Tk."
+                  className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-xs"
+                />
+                <input
+                  type="number"
+                  value={formData.incomeTaxPage2 ?? 0}
+                  onChange={(e) => handlePage2IncomeTaxChange(Number(e.target.value) || 0)}
+                  placeholder="0"
+                  className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm"
                 />
               </div>
             </div>

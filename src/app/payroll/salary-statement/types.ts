@@ -70,6 +70,8 @@ export interface StatementData {
   monthlyPayableInWords: string;
   p2Item2Label?: string;
   pfDeductionPage2: number;
+  p2Item3Label?: string;
+  incomeTaxPage2?: number;
   disclaimer: string;
   // Signatory
   signatoryName: string;
@@ -353,6 +355,8 @@ export function createInitialDefaultData(
     monthlyPayableInWords: 'Forty- One Thousand Seven Hundred Thirty-Five Taka Only.',
     p2Item2Label: 'Total deduction amount (PF purpose Tk.',
     pfDeductionPage2: 417,
+    p2Item3Label: 'Monthly Income Tax (Tk.',
+    incomeTaxPage2: 0,
     disclaimer:
       'This certificate is issued at the request of the mentioned employee with no responsibility borne either on the signatory or the company for any kind of financial transactions.',
     // Signatory

@@ -356,6 +356,7 @@ export default function SalaryStatementClient({
         bankName,
         bankAccountNo: accountNo,
         pfDeductionPage2: pfDeduct,
+        incomeTaxPage2: 0,
         monthlyPayableAmount: netPayable,
         monthlyPayableInWords: formatWordsOnly(netPayable),
       };
@@ -1013,6 +1014,8 @@ export default function SalaryStatementClient({
         monthlyPayableInWords: init.monthlyPayableInWords,
         pfDeductionPage2: init.pfDeductionPage2,
         p2Item2Label: init.p2Item2Label || 'Total deduction amount (PF purpose Tk.',
+        incomeTaxPage2: init.incomeTaxPage2 ?? 0,
+        p2Item3Label: init.p2Item3Label || 'Monthly Income Tax (Tk.',
       }));
     }
   }, []);
@@ -1044,7 +1047,7 @@ export default function SalaryStatementClient({
             Number(next.structureConveyance || 0);
           next.structureTotal = total;
           next.amountInWords = formatWordsOnly(total);
-          const net = Math.max(0, total - Number(next.pfDeductionPage2 || 0));
+          const net = Math.max(0, total - Number(next.pfDeductionPage2 || 0) - Number(next.incomeTaxPage2 || 0));
           next.monthlyPayableAmount = net;
           next.monthlyPayableInWords = formatWordsOnly(net);
         }
@@ -1068,7 +1071,7 @@ export default function SalaryStatementClient({
           Number(next.structureConveyance || 0);
         next.structureTotal = total;
         next.amountInWords = formatWordsOnly(total);
-        const net = Math.max(0, total - Number(next.pfDeductionPage2 || 0));
+        const net = Math.max(0, total - Number(next.pfDeductionPage2 || 0) - Number(next.incomeTaxPage2 || 0));
         next.monthlyPayableAmount = net;
         next.monthlyPayableInWords = formatWordsOnly(net);
         return next;
@@ -1079,10 +1082,22 @@ export default function SalaryStatementClient({
 
   const handlePage2PfChange = useCallback((val: number) => {
     setFormData((prev) => {
-      const net = Math.max(0, Number(prev.structureTotal || 0) - val);
+      const net = Math.max(0, Number(prev.structureTotal || 0) - val - Number(prev.incomeTaxPage2 || 0));
       return {
         ...prev,
         pfDeductionPage2: val,
+        monthlyPayableAmount: net,
+        monthlyPayableInWords: formatWordsOnly(net),
+      };
+    });
+  }, []);
+
+  const handlePage2IncomeTaxChange = useCallback((val: number) => {
+    setFormData((prev) => {
+      const net = Math.max(0, Number(prev.structureTotal || 0) - Number(prev.pfDeductionPage2 || 0) - val);
+      return {
+        ...prev,
+        incomeTaxPage2: val,
         monthlyPayableAmount: net,
         monthlyPayableInWords: formatWordsOnly(net),
       };
@@ -2077,6 +2092,7 @@ export default function SalaryStatementClient({
               onResetStructureRow={handleResetStructureRow}
               onStructureChange={handleStructureChange}
               onPage2PfChange={handlePage2PfChange}
+              onPage2IncomeTaxChange={handlePage2IncomeTaxChange}
               onMonthChange={handleMonthChange}
               onResetRowLabel={handleResetRowLabel}
               onResetMonthAmount={handleResetMonthAmount}
