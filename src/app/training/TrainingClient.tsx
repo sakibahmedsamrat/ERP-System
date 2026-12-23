@@ -24,7 +24,8 @@ import {
   Trash2, 
   Award,
   Layers,
-  BarChart3
+  BarChart3,
+  UploadCloud
 } from 'lucide-react';
 import { formatDate, formatDateTime } from '@/lib/formatDate';
 import { formatDhakaTime, formatDurationLabel } from './catalog';
@@ -240,12 +241,20 @@ export default function TrainingClient({
         {/* Tab-specific top button */}
         <div className="flex flex-wrap sm:flex-nowrap items-stretch sm:items-center gap-2 w-full sm:w-auto">
           {activeTab !== 'matrix' ? (
-            <Link 
-              href="/training/new" 
-              className="min-h-[44px] flex-1 sm:flex-none justify-center bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-4 py-2.5 rounded-xl flex items-center gap-2 font-bold text-xs sm:text-sm transition shadow-md shadow-blue-600/20"
-            >
-              <Plus size={18} /> Schedule Training
-            </Link>
+            <div className="flex flex-col items-stretch gap-2 w-full sm:w-auto sm:min-w-[190px]">
+              <Link 
+                href="/training/new" 
+                className="min-h-[44px] justify-center bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-4 py-2.5 rounded-xl flex items-center gap-2 font-bold text-xs sm:text-sm transition shadow-md shadow-blue-600/20 whitespace-nowrap"
+              >
+                <Plus size={18} /> Schedule Training
+              </Link>
+              <Link
+                href="/training/import"
+                className="min-h-[40px] justify-center bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl flex items-center gap-2 font-bold text-xs sm:text-sm transition shadow-sm shadow-emerald-600/20 whitespace-nowrap"
+              >
+                <UploadCloud size={17} /> Upload Training
+              </Link>
+            </div>
           ) : (
             <div className="flex flex-wrap sm:flex-nowrap items-stretch sm:items-center gap-2 w-full sm:w-auto">
               <button
