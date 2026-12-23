@@ -1,6 +1,7 @@
 import prisma, { withDbTimeout } from '@/lib/prisma';
 import Link from 'next/link';
-import { formatDateTime } from '@/lib/formatDate';
+import { formatDate, formatDateTime } from '@/lib/formatDate';
+import { calculateDurationHours, formatDhakaTime, formatDurationLabel } from '../catalog';
 import { notFound, redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { hasModuleAccess } from '@/lib/permissions';
@@ -22,6 +23,8 @@ export default async function TrainingDetailsPage({ params }: { params: { id: st
           title: true,
           description: true,
           date: true,
+          endDate: true,
+          durationHours: true,
           location: true,
           status: true,
           trainer: { select: { id: true, name: true } },
@@ -48,6 +51,10 @@ export default async function TrainingDetailsPage({ params }: { params: { id: st
   if (!training) notFound();
   const participantCount = training.workers.length;
   const percentage = totalWorkers > 0 ? Math.round((participantCount / totalWorkers) * 100) : 0;
+  const durationHours =
+    typeof training.durationHours === 'number' && training.durationHours > 0
+      ? training.durationHours
+      : calculateDurationHours(training.date, training.endDate);
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto space-y-6">
@@ -93,8 +100,17 @@ export default async function TrainingDetailsPage({ params }: { params: { id: st
             <div className="flex items-center gap-2.5 p-3 rounded-2xl bg-white/60 border border-slate-200/70">
               <Calendar className="text-blue-600 shrink-0" size={17} />
               <div>
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Date &amp; Time</span>
-                <span className="font-bold text-slate-900">{formatDateTime(training.date)}</span>
+                <span className="text-[10px] text-slate-400 uppercase font-bold block">Schedule (Start – End)</span>
+                <span className="font-bold text-slate-900">
+                  {training.endDate
+                    ? `${formatDate(training.date)} • ${formatDhakaTime(training.date)} – ${formatDhakaTime(training.endDate)}`
+                    : formatDateTime(training.date)}
+                </span>
+                {durationHours > 0 && (
+                  <span className="block text-[11px] font-bold text-emerald-700 mt-0.5">
+                    Duration: {formatDurationLabel(durationHours)} ({durationHours} hrs)
+                  </span>
+                )}
               </div>
             </div>
 
@@ -126,7 +142,13 @@ export default async function TrainingDetailsPage({ params }: { params: { id: st
               )}
               <div>
                 <span className="text-[10px] text-slate-400 uppercase font-bold block">Status</span>
-                <span className={`font-bold ${training.status === 'COMPLETED' ? 'text-emerald-700' : 'text-amber-700'}`}>
+                <span className={`font-bold ${
+                  training.status === 'COMPLETED'
+                    ? 'text-emerald-700'
+                    : training.status === 'CANCELLED'
+                    ? 'text-rose-700'
+                    : 'text-amber-700'
+                }`}>
                   {training.status}
                 </span>
               </div>

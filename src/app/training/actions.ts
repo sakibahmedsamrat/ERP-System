@@ -6,6 +6,10 @@ import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { hasModuleAccess } from '@/lib/permissions';
 import { parseFlexibleDate } from '@/lib/formatDate';
+import {
+  calculateDurationHours,
+  parseDhakaDateTimeInput,
+} from './catalog';
 
 async function requireTrainingAccess() {
   const session = await getSession();
@@ -22,10 +26,16 @@ export async function createTraining(formData: FormData): Promise<void> {
   const auth = await requireTrainingAccess();
   if (!auth.ok) return;
 
-  const title = formData.get('title') as string;
-  const description = formData.get('description') as string;
-  const location = formData.get('location') as string;
+  const title = (formData.get('title') as string)?.trim();
+  const description = (formData.get('description') as string) || null;
+  const location = (formData.get('location') as string) || null;
   const dateStr = formData.get('date') as string;
+  const endDateStr = formData.get('endDate') as string;
+  const rawStatus = ((formData.get('status') as string) || 'SCHEDULED').toUpperCase();
+  const status =
+    rawStatus === 'COMPLETED' || rawStatus === 'CANCELLED'
+      ? rawStatus
+      : 'SCHEDULED';
   const workerIds = formData.getAll('workerIds[]') as string[];
   const trainerId = formData.get('trainerId') as string;
 
@@ -33,8 +43,16 @@ export async function createTraining(formData: FormData): Promise<void> {
     return;
   }
 
-  const date = parseFlexibleDate(dateStr);
+  const date = parseDhakaDateTimeInput(dateStr) || parseFlexibleDate(dateStr);
   if (!date) return;
+
+  const endDate = endDateStr
+    ? parseDhakaDateTimeInput(endDateStr) || parseFlexibleDate(endDateStr)
+    : null;
+  const durationHours =
+    endDate && endDate.getTime() > date.getTime()
+      ? calculateDurationHours(date, endDate)
+      : 0;
 
   await prisma.training.create({
     data: {
@@ -42,7 +60,9 @@ export async function createTraining(formData: FormData): Promise<void> {
       description,
       location,
       date,
-      status: 'SCHEDULED',
+      endDate,
+      durationHours,
+      status,
       ...(trainerId ? { trainer: { connect: { id: trainerId } } } : {}),
       workers: {
         connect: workerIds.map((id) => ({ id })),
@@ -58,10 +78,16 @@ export async function editTraining(id: string, formData: FormData): Promise<void
   const auth = await requireTrainingAccess();
   if (!auth.ok) return;
 
-  const title = formData.get('title') as string;
-  const description = formData.get('description') as string;
-  const location = formData.get('location') as string;
+  const title = (formData.get('title') as string)?.trim();
+  const description = (formData.get('description') as string) || null;
+  const location = (formData.get('location') as string) || null;
   const dateStr = formData.get('date') as string;
+  const endDateStr = formData.get('endDate') as string;
+  const rawStatus = ((formData.get('status') as string) || 'SCHEDULED').toUpperCase();
+  const status =
+    rawStatus === 'COMPLETED' || rawStatus === 'CANCELLED'
+      ? rawStatus
+      : 'SCHEDULED';
   const workerIds = formData.getAll('workerIds[]') as string[];
   const trainerId = formData.get('trainerId') as string;
 
@@ -69,8 +95,16 @@ export async function editTraining(id: string, formData: FormData): Promise<void
     return;
   }
 
-  const date = parseFlexibleDate(dateStr);
+  const date = parseDhakaDateTimeInput(dateStr) || parseFlexibleDate(dateStr);
   if (!date) return;
+
+  const endDate = endDateStr
+    ? parseDhakaDateTimeInput(endDateStr) || parseFlexibleDate(endDateStr)
+    : null;
+  const durationHours =
+    endDate && endDate.getTime() > date.getTime()
+      ? calculateDurationHours(date, endDate)
+      : 0;
 
   await prisma.training.update({
     where: { id },
@@ -79,6 +113,9 @@ export async function editTraining(id: string, formData: FormData): Promise<void
       description,
       location,
       date,
+      endDate,
+      durationHours,
+      status,
       trainerId: trainerId || null,
       workers: {
         set: workerIds.map((wId) => ({ id: wId })),
@@ -87,6 +124,7 @@ export async function editTraining(id: string, formData: FormData): Promise<void
   });
 
   revalidatePath('/training');
+  revalidatePath(`/training/${id}`);
   redirect('/training');
 }
 

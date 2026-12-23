@@ -23,10 +23,13 @@ import {
   Filter, 
   Trash2, 
   Award,
-  Layers
+  Layers,
+  BarChart3
 } from 'lucide-react';
 import { formatDate, formatDateTime } from '@/lib/formatDate';
+import { formatDhakaTime, formatDurationLabel } from './catalog';
 import DeleteTrainingButton from './DeleteTrainingButton';
+import TrainingReportPanel from './TrainingReportPanel';
 import { 
   addWorkerSkill, 
   deleteWorkerSkill, 
@@ -39,6 +42,8 @@ interface TrainingProgram {
   title: string;
   description: string | null;
   date: string;
+  endDate?: string | null;
+  durationHours?: number | null;
   location: string | null;
   status: string;
   _count: { workers: number };
@@ -105,12 +110,13 @@ export default function TrainingClient({
   const searchParams = useSearchParams();
   const initialTabParam = searchParams?.get('tab');
 
-  const [activeTab, setActiveTab] = useState<'programs' | 'matrix'>(() => {
+  const [activeTab, setActiveTab] = useState<'programs' | 'report' | 'matrix'>(() => {
     if (initialTabParam === 'matrix') return 'matrix';
+    if (initialTabParam === 'report') return 'report';
     return 'programs';
   });
 
-  const switchTab = (tab: 'programs' | 'matrix') => {
+  const switchTab = (tab: 'programs' | 'report' | 'matrix') => {
     setActiveTab(tab);
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
@@ -119,7 +125,7 @@ export default function TrainingClient({
     }
   };
 
-  const refreshPageWithCurrentTab = (targetTab?: 'programs' | 'matrix') => {
+  const refreshPageWithCurrentTab = (targetTab?: 'programs' | 'report' | 'matrix') => {
     const tabToKeep = targetTab || activeTab;
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
@@ -233,7 +239,7 @@ export default function TrainingClient({
 
         {/* Tab-specific top button */}
         <div className="flex flex-wrap sm:flex-nowrap items-stretch sm:items-center gap-2 w-full sm:w-auto">
-          {activeTab === 'programs' ? (
+          {activeTab !== 'matrix' ? (
             <Link 
               href="/training/new" 
               className="min-h-[44px] flex-1 sm:flex-none justify-center bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-4 py-2.5 rounded-xl flex items-center gap-2 font-bold text-xs sm:text-sm transition shadow-md shadow-blue-600/20"
@@ -271,6 +277,18 @@ export default function TrainingClient({
         >
           <GraduationCap size={16} />
           <span>Training Programs ({trainings.length})</span>
+        </button>
+
+        <button
+          onClick={() => switchTab('report')}
+          className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 min-h-[44px] transition-all duration-200 ${
+            activeTab === 'report'
+              ? 'bg-white text-blue-600 shadow-md shadow-blue-500/20 translate-y-[-1px]'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-white/40'
+          }`}
+        >
+          <BarChart3 size={16} />
+          <span>Monthly &amp; Yearly Report</span>
         </button>
 
         <button
@@ -325,11 +343,22 @@ export default function TrainingClient({
 
                 <div className="flex flex-col gap-2 text-xs text-slate-600 font-medium">
                   <span className="flex items-center gap-2">
-                    <Calendar size={14} className="text-slate-400" /> {formatDateTime(training.date)}
+                    <Calendar size={14} className="text-slate-400 shrink-0" />
+                    <span>
+                      {training.endDate
+                        ? `${formatDate(training.date)} • ${formatDhakaTime(training.date)} – ${formatDhakaTime(training.endDate)}`
+                        : formatDateTime(training.date)}
+                    </span>
                   </span>
+                  {typeof training.durationHours === 'number' && training.durationHours > 0 && (
+                    <span className="flex items-center gap-2 text-emerald-700 font-bold">
+                      <Clock size={14} className="text-emerald-600 shrink-0" />
+                      <span>Duration: {formatDurationLabel(training.durationHours)} ({training.durationHours} hrs)</span>
+                    </span>
+                  )}
                   {training.location && (
                     <span className="flex items-center gap-2">
-                      <MapPin size={14} className="text-slate-400" /> {training.location}
+                      <MapPin size={14} className="text-slate-400 shrink-0" /> {training.location}
                     </span>
                   )}
                 </div>
@@ -373,7 +402,20 @@ export default function TrainingClient({
         </div>
       )}
 
-      {/* TAB 2: SKILLS MATRIX & COMPLIANCE RADAR */}
+      {/* TAB 2: MONTHLY & YEARLY REPORT */}
+      {activeTab === 'report' && (
+        <TrainingReportPanel
+          availableYears={Array.from(
+            new Set(
+              trainings
+                .map((t) => new Date(t.date).getFullYear())
+                .filter((y) => Number.isFinite(y) && y > 2000)
+            )
+          )}
+        />
+      )}
+
+      {/* TAB 3: SKILLS MATRIX & COMPLIANCE RADAR */}
       {activeTab === 'matrix' && (
         <div className="space-y-6">
           {/* Factory Compliance Radar Dashboard */}

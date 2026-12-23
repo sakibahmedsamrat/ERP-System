@@ -4,6 +4,7 @@ import { getSession } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import { hasModuleAccess } from '@/lib/permissions';
 import { safeToIso, safeToIsoRequired } from '@/lib/formatDate';
+import { calculateDurationHours } from './catalog';
 import DisruptionBanner from '@/components/DisruptionBanner';
 
 export const dynamic = 'force-dynamic';
@@ -97,15 +98,23 @@ export default async function TrainingPage() {
     queryError = err?.message || 'Database connection error';
   }
 
-  const trainings = trainingsRaw.map((t) => ({
-    id: t.id,
-    title: t.title,
-    description: t.description,
-    date: safeToIsoRequired(t.date),
-    location: t.location,
-    status: t.status,
-    _count: t._count,
-  }));
+  const trainings = trainingsRaw.map((t) => {
+    const durationHours =
+      typeof t.durationHours === 'number' && t.durationHours > 0
+        ? t.durationHours
+        : calculateDurationHours(t.date, t.endDate);
+    return {
+      id: t.id,
+      title: t.title,
+      description: t.description,
+      date: safeToIsoRequired(t.date),
+      endDate: safeToIso(t.endDate),
+      durationHours,
+      location: t.location,
+      status: t.status,
+      _count: t._count,
+    };
+  });
 
   const skills = skillsRaw.map((s) => ({
     id: s.id,
