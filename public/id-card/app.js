@@ -19,7 +19,7 @@ function getFormattedTodayDate(targetDate = new Date()) {
 const DEFAULT_HEAD_OFFICE = `Head Office :
 House-07, Road-10, Block-J, Baridhara,
 Dhaka-1212.
-Phone : + 88-02-8392043`;
+Phone : +880 2226-618510`;
 
 // Application State
 const state = {
@@ -174,7 +174,11 @@ function loadSavedState() {
     if (parsed.nid !== undefined) state.nid = parsed.nid;
     if (parsed.emergencyContact !== undefined) state.emergencyContact = parsed.emergencyContact;
     if (parsed.headOffice !== undefined) {
-      if (parsed.headOffice.includes('Eastern Arzoo Tower') || parsed.headOffice.includes('Block-J,\nBaridhara')) {
+      if (
+        parsed.headOffice.includes('Eastern Arzoo Tower') ||
+        parsed.headOffice.includes('Block-J,\nBaridhara') ||
+        parsed.headOffice.includes('8392043')
+      ) {
         state.headOffice = DEFAULT_HEAD_OFFICE;
       } else {
         state.headOffice = parsed.headOffice;
