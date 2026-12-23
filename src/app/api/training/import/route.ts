@@ -258,23 +258,35 @@ export async function POST(request: Request) {
     };
 
     const unmatchedWorkerIds = new Set<string>();
+    const unmatchedTrainerIds = new Set<string>();
+    let pendingIdsSavedCount = 0;
     let importedCount = 0;
 
     for (const item of preparedRows) {
       const trainerDbId = item.trainerCode ? resolveWorkerDbId(item.trainerCode) : undefined;
       if (item.trainerCode && !trainerDbId) {
-        unmatchedWorkerIds.add(item.trainerCode);
+        unmatchedTrainerIds.add(item.trainerCode);
       }
 
-      const participantDbIds: string[] = [];
+      const participantDbIdSet = new Set<string>();
+      const pendingCodes: string[] = [];
+      const seenPending = new Set<string>();
       for (const code of item.participantCodes) {
-        const dbId = resolveWorkerDbId(code);
+        const cleanCode = code.trim();
+        if (!cleanCode) continue;
+        const dbId = resolveWorkerDbId(cleanCode);
         if (dbId) {
-          participantDbIds.push(dbId);
+          participantDbIdSet.add(dbId);
         } else {
-          unmatchedWorkerIds.add(code);
+          unmatchedWorkerIds.add(cleanCode);
+          const lower = cleanCode.toLowerCase();
+          if (!seenPending.has(lower)) {
+            seenPending.add(lower);
+            pendingCodes.push(cleanCode);
+          }
         }
       }
+      const participantDbIds = Array.from(participantDbIdSet);
 
       try {
         await withDbTimeout(
@@ -287,6 +299,7 @@ export async function POST(request: Request) {
               durationHours: item.durationHours,
               location: item.location,
               status: item.status,
+              pendingWorkerIds: pendingCodes,
               ...(trainerDbId ? { trainer: { connect: { id: trainerDbId } } } : {}),
               ...(participantDbIds.length > 0
                 ? { workers: { connect: participantDbIds.map((id) => ({ id })) } }
@@ -296,6 +309,7 @@ export async function POST(request: Request) {
           6000
         );
         importedCount += 1;
+        pendingIdsSavedCount += pendingCodes.length;
       } catch (err: any) {
         errors.push(`Row ${item.rowNum} ("${item.title}"): ${err?.message || 'Failed to save.'}`);
       }
@@ -304,7 +318,7 @@ export async function POST(request: Request) {
     await logAction(
       'TRAINING',
       'BULK_IMPORT_TRAINING',
-      `Imported ${importedCount} training session(s) via CSV upload (${errors.length} error(s)).`
+      `Imported ${importedCount} training session(s) via CSV upload (${pendingIdsSavedCount} pending ID(s) queued for auto-sync, ${errors.length} error(s)).`
     );
 
     try {
@@ -317,8 +331,10 @@ export async function POST(request: Request) {
       success: importedCount > 0,
       importedCount,
       skippedCount: rawRows.length - importedCount,
+      pendingIdsSavedCount,
       errors,
-      unmatchedWorkerIds: Array.from(unmatchedWorkerIds).slice(0, 30),
+      unmatchedWorkerIds: Array.from(unmatchedWorkerIds).slice(0, 50),
+      unmatchedTrainerIds: Array.from(unmatchedTrainerIds).slice(0, 20),
       error: importedCount === 0 ? 'Failed to import training rows.' : undefined,
     });
   } catch (err: any) {

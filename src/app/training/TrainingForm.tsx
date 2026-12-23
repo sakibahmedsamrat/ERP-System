@@ -19,6 +19,7 @@ import {
   calculateDurationHours,
   findCatalogItemByTitle,
   formatDurationLabel,
+  parsePendingWorkerIdList,
 } from './catalog';
 
 export interface TrainingFormWorker {
@@ -40,6 +41,7 @@ export interface TrainingFormProps {
     status?: string;
     trainer?: TrainingFormWorker | null;
     workers?: TrainingFormWorker[];
+    pendingWorkerIds?: string[];
   };
 }
 
@@ -74,8 +76,18 @@ export default function TrainingForm({
   const [status, setStatus] = useState<string>(
     initialValues?.status || 'SCHEDULED'
   );
+  const [pendingIdsRaw, setPendingIdsRaw] = useState<string>(() =>
+    Array.isArray(initialValues?.pendingWorkerIds)
+      ? initialValues.pendingWorkerIds.join(', ')
+      : ''
+  );
   const [validationError, setValidationError] = useState<string | null>(null);
   const [autoFilledNotice, setAutoFilledNotice] = useState<boolean>(false);
+
+  const parsedPendingIds = useMemo(
+    () => parsePendingWorkerIdList(pendingIdsRaw),
+    [pendingIdsRaw]
+  );
 
   const effectiveTitle =
     selectedOption === CUSTOM_TRAINING_VALUE ? customTitle : selectedOption;
@@ -344,6 +356,48 @@ export default function TrainingForm({
           <span>Select Employee Participants</span>
         </label>
         <EmployeeSelect initialSelected={initialValues?.workers} />
+      </div>
+
+      {/* Additional / Pending Employee IDs (Not in ERP yet) */}
+      <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <label className="block text-xs font-bold uppercase tracking-wider text-amber-900">
+            Additional / Unregistered Employee IDs (Not in ERP yet)
+          </label>
+          {parsedPendingIds.length > 0 && (
+            <span className="text-[11px] font-bold bg-amber-200/80 text-amber-950 px-2 py-0.5 rounded-full">
+              {parsedPendingIds.length} ID{parsedPendingIds.length === 1 ? '' : 's'}
+            </span>
+          )}
+        </div>
+        <textarea
+          name="pendingWorkerIdsRaw"
+          rows={2}
+          value={pendingIdsRaw}
+          onChange={(e) => setPendingIdsRaw(e.target.value)}
+          placeholder="e.g. 20101, 20102, 20103 (comma or space separated)"
+          className="w-full text-sm border border-amber-200 rounded-xl px-3.5 py-2 bg-white/90 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-400/30 focus:border-amber-500 transition font-mono text-slate-900 placeholder:text-slate-400 placeholder:font-sans"
+        />
+        <p className="text-[11px] text-amber-800 leading-relaxed">
+          IDs already in the ERP are auto-linked on save. IDs not yet in the ERP will still be counted as participants and auto-filled with full details after those employees are added and the training page is refreshed.
+        </p>
+        {parsedPendingIds.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {parsedPendingIds.slice(0, 30).map((code) => (
+              <span
+                key={code}
+                className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-amber-300 text-amber-900 font-mono text-[11px] font-bold"
+              >
+                {code}
+              </span>
+            ))}
+            {parsedPendingIds.length > 30 && (
+              <span className="text-[11px] font-bold text-amber-800 self-center">
+                +{parsedPendingIds.length - 30} more
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="pt-3">

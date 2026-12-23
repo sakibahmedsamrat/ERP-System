@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { hasModuleAccess } from '@/lib/permissions';
 import { safeToIso, safeToIsoRequired } from '@/lib/formatDate';
 import { calculateDurationHours } from './catalog';
+import { syncPendingTrainingWorkers } from './syncPending';
 import DisruptionBanner from '@/components/DisruptionBanner';
 
 export const dynamic = 'force-dynamic';
@@ -26,6 +27,8 @@ export default async function TrainingPage() {
   let queryError: string | null = null;
 
   try {
+    await syncPendingTrainingWorkers();
+
     const [trRes, countRes, skRes, ccRes, wRes] = await Promise.allSettled([
       withDbTimeout(
         prisma.training.findMany({
@@ -112,6 +115,7 @@ export default async function TrainingPage() {
       durationHours,
       location: t.location,
       status: t.status,
+      pendingWorkerIds: Array.isArray(t.pendingWorkerIds) ? t.pendingWorkerIds : [],
       _count: t._count,
     };
   });

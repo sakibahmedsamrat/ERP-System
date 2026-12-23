@@ -277,3 +277,31 @@ export function getCurrentDhakaYearMonth(): { year: number; month: number } {
   const dhaka = new Date(now.getTime() + 6 * 60 * 60 * 1000);
   return { year: dhaka.getUTCFullYear(), month: dhaka.getUTCMonth() + 1 };
 }
+
+/**
+ * Splits a raw string of comma, semicolon, pipe, space, or newline separated employee IDs
+ * into a deduplicated array preserving original casing of the first occurrence.
+ */
+export function parsePendingWorkerIdList(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of String(raw).split(/[,;|\s\n\r]+/)) {
+    const clean = part.trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(clean);
+    }
+  }
+  return out;
+}
+
+/**
+ * Normalizes a workerId for loose matching (lowercase + stripped leading zeros).
+ */
+export function normalizeWorkerCode(code: string): string {
+  const lower = String(code || '').trim().toLowerCase();
+  return lower.replace(/^0+/, '') || lower;
+}

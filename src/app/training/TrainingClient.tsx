@@ -31,6 +31,7 @@ import { formatDate, formatDateTime } from '@/lib/formatDate';
 import { formatDhakaTime, formatDurationLabel } from './catalog';
 import DeleteTrainingButton from './DeleteTrainingButton';
 import TrainingReportPanel from './TrainingReportPanel';
+import SyncPendingButton from './SyncPendingButton';
 import { 
   addWorkerSkill, 
   deleteWorkerSkill, 
@@ -47,6 +48,7 @@ interface TrainingProgram {
   durationHours?: number | null;
   location: string | null;
   status: string;
+  pendingWorkerIds?: string[];
   _count: { workers: number };
 }
 
@@ -162,6 +164,10 @@ export default function TrainingClient({
 
   // Expiring soon or expired alerts
   const expiringCerts = complianceCerts.filter(c => c.status === 'EXPIRING_SOON' || c.status === 'EXPIRED');
+  const totalPendingIdsCount = trainings.reduce(
+    (sum, t) => sum + (Array.isArray(t.pendingWorkerIds) ? t.pendingWorkerIds.length : 0),
+    0
+  );
 
   // Filter skills
   const filteredSkills = skills.filter(s => {
@@ -320,8 +326,28 @@ export default function TrainingClient({
 
       {/* TAB 1: TRAINING PROGRAMS */}
       {activeTab === 'programs' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {trainings.map((training) => (
+        <div className="space-y-4">
+          {totalPendingIdsCount > 0 && (
+            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start sm:items-center gap-2">
+                <AlertTriangle size={16} className="text-amber-600 shrink-0 mt-0.5 sm:mt-0" />
+                <span>
+                  <strong>{totalPendingIdsCount} Pending Employee ID(s)</strong> not yet in ERP are counted in training totals.
+                  Once added to the ERP, click <strong>Refresh &amp; Sync</strong> (or reload) to auto-fill their details.
+                </span>
+              </div>
+              <SyncPendingButton />
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {trainings.map((training) => {
+            const pendingIds = Array.isArray(training.pendingWorkerIds)
+              ? training.pendingWorkerIds
+              : [];
+            const pendingCount = pendingIds.length;
+            const totalParticipantCount = training._count.workers + pendingCount;
+            return (
             <div 
               key={training.id} 
               className="glass-card glass-card-hover rounded-3xl border border-white/70 shadow-sm flex flex-col overflow-hidden group"
@@ -343,11 +369,20 @@ export default function TrainingClient({
                   {training.description || 'No description provided.'}
                 </p>
                 
-                <div className="flex items-center gap-4 text-xs font-semibold text-slate-700 mb-4 bg-white/70 backdrop-blur-sm border border-slate-200/60 p-3 rounded-2xl">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-700 mb-4 bg-white/70 backdrop-blur-sm border border-slate-200/60 p-3 rounded-2xl">
                   <div className="flex items-center gap-2">
                     <Users size={15} className="text-blue-600" />
-                    <span>{training._count.workers} / {totalWorkers} Participants</span>
+                    <span>{totalParticipantCount} / {totalWorkers} Participants</span>
                   </div>
+                  {pendingCount > 0 && (
+                    <span
+                      title={`Waiting for ERP record: ${pendingIds.join(', ')}`}
+                      className="inline-flex items-center gap-1 text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded-full"
+                    >
+                      <Clock size={11} />
+                      {pendingCount} Pending ID{pendingCount === 1 ? '' : 's'}
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-2 text-xs text-slate-600 font-medium">
@@ -393,7 +428,8 @@ export default function TrainingClient({
                 </div>
               </div>
             </div>
-          ))}
+            );
+          })}
 
           {trainings.length === 0 && (
             <div className="col-span-full glass-card p-12 text-center rounded-3xl shadow-sm border border-white/70 flex flex-col items-center">
@@ -408,6 +444,7 @@ export default function TrainingClient({
               </Link>
             </div>
           )}
+          </div>
         </div>
       )}
 

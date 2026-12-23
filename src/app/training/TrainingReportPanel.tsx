@@ -49,6 +49,7 @@ interface ReportSessionItem {
   endDate: string | null;
   durationHours: number;
   participants: number;
+  pendingCount?: number;
   manHours: number;
   trainerName: string;
   location: string;
@@ -615,7 +616,12 @@ export default function TrainingReportPanel({ availableYears = [] }: Props) {
                           {s.durationHours > 0 ? `${s.durationHours} hrs` : '—'}
                         </td>
                         <td className="p-3.5 text-center font-bold text-indigo-700">
-                          {s.participants}
+                          <span>{s.participants}</span>
+                          {typeof s.pendingCount === 'number' && s.pendingCount > 0 && (
+                            <span className="block text-[10px] font-bold text-amber-700">
+                              ({s.pendingCount} pending)
+                            </span>
+                          )}
                         </td>
                         <td className="p-3.5 text-slate-700">{s.trainerName || '—'}</td>
                         <td className="p-3.5 text-slate-600">{s.location || '—'}</td>

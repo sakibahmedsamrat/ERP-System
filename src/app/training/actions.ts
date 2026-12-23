@@ -10,6 +10,10 @@ import {
   calculateDurationHours,
   parseDhakaDateTimeInput,
 } from './catalog';
+import {
+  parsePendingWorkerIdList,
+  resolvePendingWorkerIdsForSave,
+} from './syncPending';
 
 async function requireTrainingAccess() {
   const session = await getSession();
@@ -37,6 +41,7 @@ export async function createTraining(formData: FormData): Promise<void> {
       ? rawStatus
       : 'SCHEDULED';
   const workerIds = formData.getAll('workerIds[]') as string[];
+  const pendingWorkerIdsRaw = (formData.get('pendingWorkerIdsRaw') as string) || '';
   const trainerId = formData.get('trainerId') as string;
 
   if (!title || !dateStr) {
@@ -54,6 +59,11 @@ export async function createTraining(formData: FormData): Promise<void> {
       ? calculateDurationHours(date, endDate)
       : 0;
 
+  const { finalWorkerIds, remainingPending } = await resolvePendingWorkerIdsForSave(
+    workerIds,
+    parsePendingWorkerIdList(pendingWorkerIdsRaw)
+  );
+
   await prisma.training.create({
     data: {
       title,
@@ -63,9 +73,10 @@ export async function createTraining(formData: FormData): Promise<void> {
       endDate,
       durationHours,
       status,
+      pendingWorkerIds: remainingPending,
       ...(trainerId ? { trainer: { connect: { id: trainerId } } } : {}),
       workers: {
-        connect: workerIds.map((id) => ({ id })),
+        connect: finalWorkerIds.map((id) => ({ id })),
       },
     },
   });
@@ -89,6 +100,7 @@ export async function editTraining(id: string, formData: FormData): Promise<void
       ? rawStatus
       : 'SCHEDULED';
   const workerIds = formData.getAll('workerIds[]') as string[];
+  const pendingWorkerIdsRaw = (formData.get('pendingWorkerIdsRaw') as string) || '';
   const trainerId = formData.get('trainerId') as string;
 
   if (!title || !dateStr) {
@@ -106,6 +118,11 @@ export async function editTraining(id: string, formData: FormData): Promise<void
       ? calculateDurationHours(date, endDate)
       : 0;
 
+  const { finalWorkerIds, remainingPending } = await resolvePendingWorkerIdsForSave(
+    workerIds,
+    parsePendingWorkerIdList(pendingWorkerIdsRaw)
+  );
+
   await prisma.training.update({
     where: { id },
     data: {
@@ -116,9 +133,10 @@ export async function editTraining(id: string, formData: FormData): Promise<void
       endDate,
       durationHours,
       status,
+      pendingWorkerIds: remainingPending,
       trainerId: trainerId || null,
       workers: {
-        set: workerIds.map((wId) => ({ id: wId })),
+        set: finalWorkerIds.map((wId) => ({ id: wId })),
       },
     },
   });

@@ -8,7 +8,9 @@ import {
   getCurrentDhakaYearMonth,
   getDhakaMonthIndex,
   getDhakaReportDateRange,
+  normalizeWorkerCode,
 } from '@/app/training/catalog';
+import { syncPendingTrainingWorkers } from '@/app/training/syncPending';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,6 +61,8 @@ export async function GET(request: Request) {
       whereClause.status = { not: 'CANCELLED' };
     }
 
+    await syncPendingTrainingWorkers();
+
     const rows = await withDbTimeout(
       prisma.training.findMany({
         where: whereClause,
@@ -72,6 +76,7 @@ export async function GET(request: Request) {
           durationHours: true,
           location: true,
           status: true,
+          pendingWorkerIds: true,
           trainer: { select: { name: true, workerId: true } },
           workers: { select: { id: true } },
         },
@@ -113,7 +118,10 @@ export async function GET(request: Request) {
         typeof t.durationHours === 'number' && t.durationHours > 0
           ? t.durationHours
           : calculateDurationHours(t.date, t.endDate);
-      const participants = Array.isArray(t.workers) ? t.workers.length : 0;
+      const linkedWorkers = Array.isArray(t.workers) ? t.workers : [];
+      const pendingIds = Array.isArray(t.pendingWorkerIds) ? t.pendingWorkerIds : [];
+      const pendingCount = pendingIds.length;
+      const participants = linkedWorkers.length + pendingCount;
       const manHours = Math.round(participants * duration * 100) / 100;
 
       totalSessions += 1;
@@ -121,8 +129,12 @@ export async function GET(request: Request) {
       totalHours += duration;
       totalManHours += manHours;
 
-      for (const w of t.workers || []) {
+      for (const w of linkedWorkers) {
         uniqueWorkerIds.add(w.id);
+      }
+      for (const code of pendingIds) {
+        const norm = normalizeWorkerCode(code);
+        if (norm) uniqueWorkerIds.add(`pending:${norm}`);
       }
 
       const key = (t.title || 'Untitled Training').trim();
@@ -138,8 +150,12 @@ export async function GET(request: Request) {
       existing.participants += participants;
       existing.totalHours += duration;
       existing.manHours += manHours;
-      for (const w of t.workers || []) {
+      for (const w of linkedWorkers) {
         existing.uniqueWorkerIds.add(w.id);
+      }
+      for (const code of pendingIds) {
+        const norm = normalizeWorkerCode(code);
+        if (norm) existing.uniqueWorkerIds.add(`pending:${norm}`);
       }
       byTitleMap.set(key, existing);
 
@@ -163,6 +179,7 @@ export async function GET(request: Request) {
           : null,
         durationHours: Math.round(duration * 100) / 100,
         participants,
+        pendingCount,
         manHours,
         trainerName: t.trainer?.name || '',
         location: t.location || '',

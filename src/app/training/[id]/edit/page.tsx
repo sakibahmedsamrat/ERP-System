@@ -1,6 +1,7 @@
 import prisma, { withDbTimeout } from '@/lib/prisma';
 import { editTraining } from '@/app/training/actions';
 import { formatToDhakaDateTimeInput } from '@/app/training/catalog';
+import { syncPendingTrainingWorkers } from '@/app/training/syncPending';
 import TrainingForm from '@/app/training/TrainingForm';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
@@ -19,6 +20,8 @@ export default async function EditTrainingPage({ params }: { params: { id: strin
   if (!session?.user) redirect('/login');
   if (!hasModuleAccess(session.user, 'TRAINING')) redirect('/');
 
+  await syncPendingTrainingWorkers(params.id);
+
   const training = await withDbTimeout(
     prisma.training.findUnique({
       where: { id: params.id },
@@ -31,6 +34,7 @@ export default async function EditTrainingPage({ params }: { params: { id: strin
         endDate: true,
         durationHours: true,
         status: true,
+        pendingWorkerIds: true,
         trainerId: true,
         trainer: { select: { id: true, name: true, workerId: true, designation: true } },
         workers: { select: { id: true, name: true, workerId: true, designation: true } },
@@ -87,6 +91,7 @@ export default async function EditTrainingPage({ params }: { params: { id: strin
             status: training.status,
             trainer: training.trainer,
             workers: training.workers,
+            pendingWorkerIds: training.pendingWorkerIds || [],
           }}
         />
       </div>

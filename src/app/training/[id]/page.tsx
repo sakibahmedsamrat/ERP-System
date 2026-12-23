@@ -2,10 +2,12 @@ import prisma, { withDbTimeout } from '@/lib/prisma';
 import Link from 'next/link';
 import { formatDate, formatDateTime } from '@/lib/formatDate';
 import { calculateDurationHours, formatDhakaTime, formatDurationLabel } from '../catalog';
+import { syncPendingTrainingWorkers } from '../syncPending';
+import SyncPendingButton from '../SyncPendingButton';
 import { notFound, redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { hasModuleAccess } from '@/lib/permissions';
-import { Users, Calendar, MapPin, CheckCircle, Clock, User, ArrowLeft, Pencil, Sparkles, GraduationCap } from 'lucide-react';
+import { Users, Calendar, MapPin, CheckCircle, Clock, User, ArrowLeft, Pencil, Sparkles, GraduationCap, AlertTriangle } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +15,8 @@ export default async function TrainingDetailsPage({ params }: { params: { id: st
   const session = await getSession();
   if (!session?.user) redirect('/login');
   if (!hasModuleAccess(session.user, 'TRAINING')) redirect('/');
+
+  await syncPendingTrainingWorkers(params.id);
 
   const [trainingRes, countRes] = await Promise.allSettled([
     withDbTimeout(
@@ -27,6 +31,7 @@ export default async function TrainingDetailsPage({ params }: { params: { id: st
           durationHours: true,
           location: true,
           status: true,
+          pendingWorkerIds: true,
           trainer: { select: { id: true, name: true } },
           workers: {
             select: {
@@ -49,8 +54,9 @@ export default async function TrainingDetailsPage({ params }: { params: { id: st
   const totalWorkers = countRes.status === 'fulfilled' ? (countRes.value || 0) : 0;
 
   if (!training) notFound();
-  const participantCount = training.workers.length;
-  const percentage = totalWorkers > 0 ? Math.round((participantCount / totalWorkers) * 100) : 0;
+  const pendingIds = Array.isArray(training.pendingWorkerIds) ? training.pendingWorkerIds : [];
+  const participantCount = training.workers.length + pendingIds.length;
+  const percentage = totalWorkers > 0 ? Math.min(100, Math.round((participantCount / totalWorkers) * 100)) : 0;
   const durationHours =
     typeof training.durationHours === 'number' && training.durationHours > 0
       ? training.durationHours
@@ -163,7 +169,12 @@ export default async function TrainingDetailsPage({ params }: { params: { id: st
           <div className="text-4xl font-extrabold mb-1 tracking-tight">
             {participantCount} <span className="text-xl text-blue-200 font-semibold">/ {totalWorkers}</span>
           </div>
-          <div className="text-xs font-bold text-blue-100 uppercase tracking-wider mb-4">Enrolled Employees</div>
+          <div className="text-xs font-bold text-blue-100 uppercase tracking-wider mb-3">Enrolled Employees</div>
+          {pendingIds.length > 0 && (
+            <div className="mb-3 px-2.5 py-1 rounded-full bg-amber-400/25 border border-amber-200/50 text-[11px] font-bold text-amber-100">
+              {training.workers.length} Synced + {pendingIds.length} Pending ID{pendingIds.length === 1 ? '' : 's'}
+            </div>
+          )}
           
           <div className="w-full bg-blue-950/40 rounded-full h-2.5 mb-2 overflow-hidden border border-white/20">
             <div className="bg-white h-2.5 rounded-full transition-all duration-500" style={{ width: `${percentage}%` }}></div>
@@ -174,12 +185,28 @@ export default async function TrainingDetailsPage({ params }: { params: { id: st
 
       {/* Participants Table */}
       <div className="glass-table-container rounded-3xl shadow-sm border border-white/70 overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200/70 bg-slate-50/80 backdrop-blur-md flex justify-between items-center">
+        <div className="px-6 py-4 border-b border-slate-200/70 bg-slate-50/80 backdrop-blur-md flex flex-wrap justify-between items-center gap-3">
           <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
             <GraduationCap size={16} className="text-blue-600" />
             <span>Participant Roster ({participantCount})</span>
+            {pendingIds.length > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-bold">
+                {pendingIds.length} Pending
+              </span>
+            )}
           </h3>
+          {pendingIds.length > 0 && <SyncPendingButton />}
         </div>
+
+        {pendingIds.length > 0 && (
+          <div className="px-6 py-3 bg-amber-50 border-b border-amber-200 text-amber-900 text-xs flex items-start gap-2.5">
+            <AlertTriangle size={15} className="text-amber-600 shrink-0 mt-0.5" />
+            <span>
+              <strong>{pendingIds.length} Employee ID(s)</strong> are not added to the ERP yet and are counted in the total above.
+              After adding those employees in the ERP, refresh this page to automatically sync and fill in their name, designation, and department.
+            </span>
+          </div>
+        )}
         
         {participantCount === 0 ? (
           <div className="p-12 text-center text-slate-400">
@@ -208,6 +235,17 @@ export default async function TrainingDetailsPage({ params }: { params: { id: st
                     <td className="p-4 font-mono text-slate-600">{worker.workerId}</td>
                     <td className="p-4 text-slate-700">{worker.designation || '-'}</td>
                     <td className="p-4 text-slate-700">{worker.department?.name || '-'}</td>
+                  </tr>
+                ))}
+                {pendingIds.map((pendingCode: string) => (
+                  <tr key={`pending-${pendingCode}`} className="bg-amber-50/60 hover:bg-amber-50 transition-colors">
+                    <td className="p-4 font-bold text-amber-900 flex items-center gap-2">
+                      <Clock size={14} className="text-amber-600 shrink-0" />
+                      <span>Pending Sync (Not in ERP yet)</span>
+                    </td>
+                    <td className="p-4 font-mono font-bold text-amber-800">{pendingCode}</td>
+                    <td className="p-4 text-amber-700/70">—</td>
+                    <td className="p-4 text-amber-700/70">—</td>
                   </tr>
                 ))}
               </tbody>

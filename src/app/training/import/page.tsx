@@ -22,8 +22,10 @@ interface ImportResult {
   success: boolean;
   importedCount: number;
   skippedCount: number;
+  pendingIdsSavedCount?: number;
   errors: string[];
   unmatchedWorkerIds: string[];
+  unmatchedTrainerIds?: string[];
   error?: string;
 }
 
@@ -122,9 +124,13 @@ export default function UploadTrainingPage() {
           success: Boolean(data.success),
           importedCount: Number(data.importedCount) || 0,
           skippedCount: Number(data.skippedCount) || 0,
+          pendingIdsSavedCount: Number(data.pendingIdsSavedCount) || 0,
           errors: Array.isArray(data.errors) ? data.errors : [],
           unmatchedWorkerIds: Array.isArray(data.unmatchedWorkerIds)
             ? data.unmatchedWorkerIds
+            : [],
+          unmatchedTrainerIds: Array.isArray(data.unmatchedTrainerIds)
+            ? data.unmatchedTrainerIds
             : [],
           error: data.error,
         });
@@ -393,8 +399,23 @@ export default function UploadTrainingPage() {
               <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2">
                 <AlertTriangle size={15} className="text-amber-600 shrink-0 mt-0.5" />
                 <div>
-                  <strong>Some Employee IDs were not found (skipped from linking):</strong>{' '}
+                  <strong>
+                    {result.unmatchedWorkerIds.length} Employee ID(s) not in ERP yet — saved &amp; counted as Pending IDs:
+                  </strong>{' '}
                   <span className="font-mono">{result.unmatchedWorkerIds.join(', ')}</span>
+                  <div className="mt-1 text-[11px] text-amber-800">
+                    Once these employees are added to the ERP, refresh the Training page or report to auto-link their full details (name, designation &amp; department).
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {result.unmatchedTrainerIds && result.unmatchedTrainerIds.length > 0 && (
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-xs flex items-start gap-2">
+                <AlertCircle size={15} className="text-slate-500 shrink-0 mt-0.5" />
+                <div>
+                  <strong>Trainer ID(s) not found in ERP (left blank):</strong>{' '}
+                  <span className="font-mono">{result.unmatchedTrainerIds.join(', ')}</span>
                 </div>
               </div>
             )}
